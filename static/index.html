@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="A local workbench for testing Gemini image generation." />
+    <title>Gemini Image Lab</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="Gemini Image Lab home">
+        <span class="brand-mark" aria-hidden="true"></span>
+        Gemini Image Lab
+      </a>
+      <div class="model-badge">
+        <span class="status-dot" aria-hidden="true"></span>
+        gemini-3.1-flash-lite-image
+      </div>
+    </header>
+
+    <main class="workspace">
+      <section class="control-panel" aria-labelledby="prompt-title">
+        <div class="section-heading">
+          <p class="eyebrow">Generation setup</p>
+          <h1 id="prompt-title">What should Gemini make?</h1>
+        </div>
+
+        <form id="generation-form">
+          <label for="prompt">Prompt</label>
+          <div class="prompt-wrap">
+            <textarea id="prompt" name="prompt" maxlength="4000" required placeholder="A translucent running shoe suspended above wet chrome, crisp studio lighting, product photography..."></textarea>
+            <span id="character-count">0 / 4000</span>
+          </div>
+
+          <div class="examples" aria-label="Prompt examples">
+            <button type="button" data-prompt="A futuristic fashion editorial portrait, sculptural silver clothing, hard flash, clean white studio, high detail">Fashion editorial</button>
+            <button type="button" data-prompt="A premium glass perfume bottle on black volcanic stone, morning mist, precise product photography, warm rim light">Product shot</button>
+            <button type="button" data-prompt="An isometric miniature city powered by rooftop gardens, playful architectural model, daylight, detailed textures">Miniature city</button>
+          </div>
+
+          <div class="settings-grid">
+            <fieldset>
+              <legend>Image size</legend>
+              <div class="segmented-control">
+                <input type="radio" id="size-1k" name="image-size" value="1K" checked />
+                <label for="size-1k">1K</label>
+                <input type="radio" id="size-2k" name="image-size" value="2K" />
+                <label for="size-2k">2K</label>
+                <input type="radio" id="size-4k" name="image-size" value="4K" />
+                <label for="size-4k">4K</label>
+              </div>
+            </fieldset>
+
+            <div class="temperature-control">
+              <div class="label-row">
+                <label for="temperature">Temperature</label>
+                <output id="temperature-value" for="temperature">1.0</output>
+              </div>
+              <input type="range" id="temperature" name="temperature" min="0" max="2" step="0.1" value="1" />
+              <div class="range-labels"><span>Precise</span><span>Varied</span></div>
+            </div>
+          </div>
+
+          <button class="generate-button" type="submit">
+            <span class="spark" aria-hidden="true">✦</span>
+            <span class="button-label">Generate image</span>
+          </button>
+        </form>
+      </section>
+
+      <section class="output-panel" aria-labelledby="output-title">
+        <div class="output-header">
+          <div>
+            <p class="eyebrow">Model output</p>
+            <h2 id="output-title">Canvas</h2>
+          </div>
+          <span id="result-meta" aria-live="polite">Ready</span>
+        </div>
+
+        <div id="empty-state" class="empty-state">
+          <div class="empty-visual" aria-hidden="true">
+            <span></span><span></span><span></span><span></span>
+          </div>
+          <p>Your generated image will appear here.</p>
+        </div>
+
+        <div id="loading-state" class="loading-state" hidden aria-live="polite">
+          <div class="scan-frame" aria-hidden="true"><span></span></div>
+          <p>Gemini is rendering your idea...</p>
+        </div>
+
+        <div id="error-state" class="error-state" hidden role="alert">
+          <strong>Generation failed</strong>
+          <p id="error-message"></p>
+        </div>
+
+        <div id="results" class="results" hidden></div>
+        <div id="model-text" class="model-text" hidden></div>
+      </section>
+    </main>
+
+    <script src="/app.js"></script>
+  </body>
+</html>
