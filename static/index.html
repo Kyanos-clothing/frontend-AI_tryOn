@@ -3,43 +3,74 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="A local workbench for testing Gemini image generation." />
-    <title>Gemini Image Lab</title>
+    <meta name="description" content="A local developer workbench for testing the Kyanos virtual try-on API." />
+    <title>Kyanos Try-On Lab</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
     <header class="topbar">
-      <a class="brand" href="/" aria-label="Gemini Image Lab home">
-        <span class="brand-mark" aria-hidden="true"></span>
-        Gemini Image Lab
-      </a>
-      <div class="model-badge">
-        <span class="status-dot" aria-hidden="true"></span>
-        gemini-3.1-flash-lite-image
+      <nav class="desktop-nav" aria-label="Main navigation">
+        <div class="nav-group">
+          <a href="#">Man</a>
+          <a href="#">Woman</a>
+        </div>
+        <a class="brand" href="/" aria-label="Kyanos home">Kyanos</a>
+        <div class="nav-group nav-group-right">
+          <a class="active" href="#">My closet</a>
+          <a href="#">Account</a>
+          <button class="icon-button" type="button" aria-label="Search"><i data-lucide="search"></i></button>
+          <button class="icon-button" type="button" aria-label="Shopping bag"><i data-lucide="shopping-bag"></i></button>
+        </div>
+      </nav>
+      <div class="mobile-nav">
+        <button class="icon-button" type="button" aria-label="Open menu"><i data-lucide="menu"></i></button>
+        <a class="brand" href="/">Kyanos</a>
+        <button class="icon-button" type="button" aria-label="Shopping bag"><i data-lucide="shopping-bag"></i></button>
       </div>
     </header>
 
     <main class="workspace">
-      <section class="control-panel" aria-labelledby="prompt-title">
+      <section class="control-panel" aria-labelledby="try-on-title">
         <div class="section-heading">
-          <p class="eyebrow">Generation setup</p>
-          <h1 id="prompt-title">What should Gemini make?</h1>
+          <div>
+            <p class="eyebrow">My closet</p>
+            <h1 id="try-on-title">Virtual try-on</h1>
+          </div>
+          <span class="dev-badge">Dev preview</span>
         </div>
 
-        <form id="generation-form">
-          <label for="prompt">Prompt</label>
-          <div class="prompt-wrap">
-            <textarea id="prompt" name="prompt" maxlength="4000" required placeholder="A translucent running shoe suspended above wet chrome, crisp studio lighting, product photography..."></textarea>
-            <span id="character-count">0 / 4000</span>
+        <form id="try-on-form">
+          <div class="upload-grid">
+            <label class="upload-zone" for="person-image">
+              <input id="person-image" name="person_image" type="file" accept="image/jpeg,image/png,image/webp" required />
+              <img class="upload-preview" alt="Person photo preview" hidden />
+              <span class="upload-copy">
+                <strong>Person photo</strong>
+                <small>Upload</small>
+              </span>
+              <span class="upload-icon" aria-hidden="true"><i data-lucide="plus"></i></span>
+              <span class="upload-action">Replace</span>
+            </label>
+
+            <label class="upload-zone" for="garment-image">
+              <input id="garment-image" name="garment_image" type="file" accept="image/jpeg,image/png,image/webp" required />
+              <img class="upload-preview" alt="Garment photo preview" hidden />
+              <span class="upload-copy">
+                <strong>Garment photo</strong>
+                <small>Upload</small>
+              </span>
+              <span class="upload-icon" aria-hidden="true"><i data-lucide="plus"></i></span>
+              <span class="upload-action">Replace</span>
+            </label>
           </div>
 
-          <div class="examples" aria-label="Prompt examples">
-            <button type="button" data-prompt="A futuristic fashion editorial portrait, sculptural silver clothing, hard flash, clean white studio, high detail">Fashion editorial</button>
-            <button type="button" data-prompt="A premium glass perfume bottle on black volcanic stone, morning mist, precise product photography, warm rim light">Product shot</button>
-            <button type="button" data-prompt="An isometric miniature city powered by rooftop gardens, playful architectural model, daylight, detailed textures">Miniature city</button>
+          <label for="prompt">Prompt sent by the client</label>
+          <div class="prompt-wrap">
+            <textarea id="prompt" name="prompt" maxlength="4000" required placeholder="Create a photorealistic virtual try-on. Use the first image as the person and the second as the garment..."></textarea>
+            <span id="character-count">0 / 4000</span>
           </div>
 
           <div class="settings-grid">
@@ -55,19 +86,15 @@
               </div>
             </fieldset>
 
-            <div class="temperature-control">
-              <div class="label-row">
-                <label for="temperature">Temperature</label>
-                <output id="temperature-value" for="temperature">1.0</output>
-              </div>
-              <input type="range" id="temperature" name="temperature" min="0" max="2" step="0.1" value="1" />
-              <div class="range-labels"><span>Precise</span><span>Varied</span></div>
+            <div class="endpoint-info">
+              <span>Endpoint</span>
+              <code>POST /api/v1/try-ons</code>
             </div>
           </div>
 
           <button class="generate-button" type="submit">
-            <span class="spark" aria-hidden="true">✦</span>
-            <span class="button-label">Generate image</span>
+            <i data-lucide="sparkles" aria-hidden="true"></i>
+            <span class="button-label">Run virtual try-on</span>
           </button>
         </form>
       </section>
@@ -75,22 +102,20 @@
       <section class="output-panel" aria-labelledby="output-title">
         <div class="output-header">
           <div>
-            <p class="eyebrow">Model output</p>
-            <h2 id="output-title">Canvas</h2>
+            <p class="eyebrow">Fitting room</p>
+            <h2 id="output-title">Try-on result</h2>
           </div>
           <span id="result-meta" aria-live="polite">Ready</span>
         </div>
 
         <div id="empty-state" class="empty-state">
-          <div class="empty-visual" aria-hidden="true">
-            <span></span><span></span><span></span><span></span>
-          </div>
-          <p>Your generated image will appear here.</p>
+          <i data-lucide="shirt" aria-hidden="true"></i>
+          <p>No try-on generated yet</p>
         </div>
 
         <div id="loading-state" class="loading-state" hidden aria-live="polite">
           <div class="scan-frame" aria-hidden="true"><span></span></div>
-          <p>Gemini is rendering your idea...</p>
+          <p>Gemini is fitting the garment...</p>
         </div>
 
         <div id="error-state" class="error-state" hidden role="alert">
@@ -103,6 +128,7 @@
       </section>
     </main>
 
+    <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
     <script src="/app.js"></script>
   </body>
 </html>

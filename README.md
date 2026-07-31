@@ -1,6 +1,6 @@
-# Gemini Image API
+# Kyanos Virtual Try-On API
 
-API Flask para receber pedidos de geração de imagem e responder usando `models/gemini-3.1-flash-lite-image`. A interface web é um cliente de teste do mesmo endpoint público.
+API Flask para aplicar uma peça de roupa à foto de uma pessoa usando `models/gemini-3.1-flash-image`. A interface web é uma bancada de desenvolvimento; a UI de produto e o pedido final podem viver no `frontend-kyanos` usando o mesmo contrato.
 
 ## Setup
 
@@ -18,6 +18,34 @@ py app.py
 A chave é lida apenas pelo servidor Flask e nunca é enviada ao navegador.
 
 ## API
+
+### Criar um virtual try-on
+
+`POST /api/v1/try-ons`
+
+```bash
+curl -X POST http://127.0.0.1:5000/api/v1/try-ons \
+	-F "person_image=@./person.jpg" \
+	-F "garment_image=@./garment.png" \
+	-F "prompt=Criar um virtual try-on fotorrealista, preservando rosto, pose e fundo; vestir a pessoa com a peça da segunda imagem" \
+	-F "image_size=1K"
+```
+
+O pedido usa `multipart/form-data`. `person_image`, `garment_image` e `prompt` são obrigatórios. O prompt é definido integralmente pelo cliente e encaminhado ao Gemini sem composição adicional no servidor. As imagens aceitam JPEG, PNG ou WebP até 10 MB cada; o pedido completo está limitado a 20 MB. `image_size` (`1K`, `2K` ou `4K`) é opcional.
+
+No browser, envie um `FormData` sem definir manualmente o header `Content-Type`:
+
+```javascript
+const body = new FormData();
+body.append("person_image", personFile);
+body.append("garment_image", garmentFile);
+body.append("prompt", "Create a photorealistic virtual try-on and preserve the person's identity, pose and background.");
+
+const response = await fetch("http://127.0.0.1:5000/api/v1/try-ons", {
+	method: "POST",
+	body,
+});
+```
 
 ### Criar uma geração
 

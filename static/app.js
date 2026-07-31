@@ -1,8 +1,6 @@
-const form = document.querySelector("#generation-form");
+const form = document.querySelector("#try-on-form");
 const promptInput = document.querySelector("#prompt");
 const characterCount = document.querySelector("#character-count");
-const temperature = document.querySelector("#temperature");
-const temperatureValue = document.querySelector("#temperature-value");
 const generateButton = form.querySelector(".generate-button");
 const buttonLabel = generateButton.querySelector(".button-label");
 const emptyState = document.querySelector("#empty-state");
@@ -13,19 +11,25 @@ const results = document.querySelector("#results");
 const modelText = document.querySelector("#model-text");
 const resultMeta = document.querySelector("#result-meta");
 
+window.lucide?.createIcons();
+
 promptInput.addEventListener("input", () => {
   characterCount.textContent = `${promptInput.value.length} / 4000`;
 });
 
-temperature.addEventListener("input", () => {
-  temperatureValue.value = Number(temperature.value).toFixed(1);
-});
+document.querySelectorAll('.upload-zone input[type="file"]').forEach((input) => {
+  input.addEventListener("change", () => {
+    const zone = input.closest(".upload-zone");
+    const preview = zone.querySelector(".upload-preview");
+    const file = input.files[0];
+    if (!file) return;
 
-document.querySelectorAll("[data-prompt]").forEach((button) => {
-  button.addEventListener("click", () => {
-    promptInput.value = button.dataset.prompt;
-    promptInput.dispatchEvent(new Event("input"));
-    promptInput.focus();
+    if (preview.dataset.objectUrl) URL.revokeObjectURL(preview.dataset.objectUrl);
+    const objectUrl = URL.createObjectURL(file);
+    preview.src = objectUrl;
+    preview.dataset.objectUrl = objectUrl;
+    preview.hidden = false;
+    zone.classList.add("has-image");
   });
 });
 
@@ -49,14 +53,12 @@ form.addEventListener("submit", async (event) => {
   showState("loading");
 
   try {
-    const response = await fetch("/api/v1/generations", {
+    const requestBody = new FormData(form);
+    requestBody.set("image_size", imageSize);
+
+    const response = await fetch("/api/v1/try-ons", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        prompt: promptInput.value,
-        temperature: Number(temperature.value),
-        image_size: imageSize,
-      }),
+      body: requestBody,
     });
     const data = await response.json();
 
@@ -71,18 +73,19 @@ form.addEventListener("submit", async (event) => {
 
       const image = new Image();
       image.src = generatedImage.data_url;
-      image.alt = `Gemini result ${index + 1} for: ${promptInput.value}`;
+      image.alt = `Virtual try-on result ${index + 1}`;
 
       const download = document.createElement("a");
       download.className = "download-button";
       download.href = generatedImage.data_url;
-      download.download = `gemini-image-${Date.now()}-${index + 1}.png`;
-      download.textContent = "↓";
+      download.download = `kyanos-try-on-${Date.now()}-${index + 1}.png`;
+      download.innerHTML = '<i data-lucide="download" aria-hidden="true"></i>';
       download.title = "Download image";
       download.setAttribute("aria-label", `Download generated image ${index + 1}`);
 
       figure.append(image, download);
       results.append(figure);
+      window.lucide?.createIcons({ nodes: [download] });
     });
 
     if (output.text) {
@@ -95,7 +98,7 @@ form.addEventListener("submit", async (event) => {
     }
 
     const elapsed = ((performance.now() - startedAt) / 1000).toFixed(1);
-    resultMeta.textContent = `${output.images.length} image${output.images.length === 1 ? "" : "s"} · ${elapsed}s`;
+    resultMeta.textContent = `${elapsed}s · ${data.id.slice(0, 8)}`;
     showState("results");
   } catch (error) {
     errorMessage.textContent = error.message;
@@ -103,6 +106,6 @@ form.addEventListener("submit", async (event) => {
     showState("error");
   } finally {
     generateButton.disabled = false;
-    buttonLabel.textContent = "Generate image";
+    buttonLabel.textContent = "Run virtual try-on";
   }
 });

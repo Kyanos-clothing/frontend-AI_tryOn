@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
-  title: Gemini Image API
-  version: 1.0.0
-  description: API para geração de imagens com Gemini e uma UI local de teste.
+  title: Kyanos Virtual Try-On API
+  version: 1.1.0
+  description: API para virtual try-on e geração de imagens com Gemini, com uma UI local de desenvolvimento.
 servers:
   - url: http://127.0.0.1:5000
 paths:
@@ -57,6 +57,63 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/try-ons:
+    post:
+      summary: Aplica uma peça de roupa à foto de uma pessoa
+      operationId: createTryOn
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/TryOnRequest"
+            encoding:
+              person_image:
+                contentType: image/jpeg, image/png, image/webp
+              garment_image:
+                contentType: image/jpeg, image/png, image/webp
+      responses:
+        "200":
+          description: Virtual try-on concluído
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                format: uuid
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenerationResponse"
+        "400":
+          description: Ficheiro obrigatório ausente ou parâmetro inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "413":
+          description: Pedido ou imagem demasiado grande
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "415":
+          description: Tipo de imagem não suportado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "502":
+          description: Falha ao chamar o Gemini
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Chave do Gemini não configurada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 components:
   schemas:
     GenerationRequest:
@@ -73,6 +130,28 @@ components:
           minimum: 0
           maximum: 2
           default: 1
+        image_size:
+          type: string
+          enum: [1K, 2K, 4K]
+          default: 1K
+    TryOnRequest:
+      type: object
+      required: [person_image, garment_image, prompt]
+      additionalProperties: false
+      properties:
+        person_image:
+          type: string
+          format: binary
+          description: Foto da pessoa em JPEG, PNG ou WebP, até 10 MB.
+        garment_image:
+          type: string
+          format: binary
+          description: Foto da peça em JPEG, PNG ou WebP, até 10 MB.
+        prompt:
+          type: string
+          minLength: 1
+          maxLength: 4000
+          description: Prompt completo criado pelo cliente e enviado ao Gemini sem composição adicional.
         image_size:
           type: string
           enum: [1K, 2K, 4K]
@@ -128,12 +207,14 @@ components:
               type: string
     Health:
       type: object
-      required: [status, model, gemini_configured]
+      required: [status, model, try_on_model, gemini_configured]
       properties:
         status:
           type: string
           const: ok
         model:
+          type: string
+        try_on_model:
           type: string
         gemini_configured:
           type: boolean
