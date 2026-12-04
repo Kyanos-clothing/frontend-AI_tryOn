@@ -4,7 +4,16 @@ Playground local para preparar experiências de prova virtual com uma fotografia
 
 ## Começar
 
-Com Python 3.10 ou superior, instala as dependências e inicia a aplicação:
+Com Python 3.10 ou superior e GNU Make, instala as dependências e inicia o Studio:
+
+```sh
+make install
+make dev
+```
+
+Podes alterar a porta com `make dev PORT=8000` ou escolher outro interpretador com `make dev PYTHON=python3.12`.
+
+Se estiveres a usar PowerShell sem GNU Make, os comandos equivalentes para arrancar são:
 
 ```powershell
 python -m pip install -e .
@@ -45,6 +54,8 @@ Para ligar um modelo, implementa `TryOnModel.generate(TryOnInput) -> TryOnOutput
 - `src/kyanos_tryon/try_on.py` define os dados e o contrato do adaptador.
 - `src/kyanos_tryon/web_assets/` contém o HTML, CSS e JavaScript do Studio.
 - `tests/` verifica a API em modo de validação e com um adaptador de teste.
+
+Usa `make test` para correr os testes ou `make check` para correr o Ruff e os testes. Para testar sem GNU Make:
 
 ```powershell
 python -m pip install -e ".[dev]"
