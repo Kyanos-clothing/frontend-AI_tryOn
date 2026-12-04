@@ -11,16 +11,21 @@ make install
 make dev
 ```
 
-Podes alterar a porta com `make dev PORT=8000` ou escolher outro interpretador com `make dev PYTHON=python3.12`.
+`make install` cria um ambiente virtual em `.venv` no Linux e no WSL, ou em `.venv-windows` no Windows. Os restantes comandos do Makefile usam esse ambiente sem precisares de o ativar.
+
+Se o Ubuntu indicar que falta o módulo `venv` ou o `ensurepip`, instala `python3-venv` com `sudo apt install python3-venv` e repete `make install`.
+
+Podes alterar a porta com `make dev PORT=8000` ou escolher o Python que cria o ambiente com `make install PYTHON=python3.12`.
 
 Se estiveres a usar PowerShell sem GNU Make, os comandos equivalentes para arrancar são:
 
 ```powershell
-python -m pip install -e .
-python app.py
+python -m venv .venv-windows
+.\.venv-windows\Scripts\python.exe -m pip install -e .
+.\.venv-windows\Scripts\python.exe app.py
 ```
 
-Abre [127.0.0.1:7860](http://127.0.0.1:7860). Também podes iniciar com `kyanos-tryon-studio --port 7860`.
+Abre [127.0.0.1:7860](http://127.0.0.1:7860). Com o ambiente virtual ativado, também podes iniciar com `kyanos-tryon-studio --port 7860`.
 
 1. Seleciona ou arrasta a foto da pessoa e a foto da peça. São aceites ficheiros JPEG, PNG e WebP até 10 MB e 32 megapíxeis por imagem.
 2. Escreve um prompt ou escolhe uma das sugestões. Podes indicar a resolução pretendida e uma etiqueta de modelo para distinguir experiências.
@@ -58,6 +63,6 @@ Para ligar um modelo, implementa `TryOnModel.generate(TryOnInput) -> TryOnOutput
 Usa `make test` para correr os testes ou `make check` para correr o Ruff e os testes. Para testar sem GNU Make:
 
 ```powershell
-python -m pip install -e ".[dev]"
-python -m pytest
+.\.venv-windows\Scripts\python.exe -m pip install -e ".[dev]"
+.\.venv-windows\Scripts\python.exe -m pytest
 ```
