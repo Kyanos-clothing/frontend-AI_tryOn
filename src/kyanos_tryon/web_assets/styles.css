@@ -164,6 +164,7 @@ h2 { margin: 0; font-size: 1.12rem; font-weight: 680; letter-spacing: -.025em; }
   position: relative;
   display: grid;
   place-items: center;
+  width: 100%;
   min-height: 153px;
   aspect-ratio: 1.62;
   overflow: hidden;
