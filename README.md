@@ -1,91 +1,52 @@
-# Kyanos Virtual Try-On API
+# Kyanos Virtual Try-On Studio
 
-API Flask para aplicar uma peça de roupa à foto de uma pessoa usando `models/gemini-3.1-flash-image`. A interface web é uma bancada de desenvolvimento; a UI de produto e o pedido final podem viver no `frontend-kyanos` usando o mesmo contrato.
+Playground local para preparar experiências de prova virtual com uma fotografia da pessoa, uma imagem da peça e um prompt. A estrutura em Python, o servidor FastAPI e a interface estática seguem o [Kyanos AI Studio do ai-clothing-classifier](https://github.com/Kyanos-clothing/ai-clothing-classifier), a partir do commit `45df6f2`.
 
-## Setup
+## Começar
 
-1. Create a Google AI Studio API key at <https://aistudio.google.com/apikey>.
-2. Copy `.env.example` to `.env` and replace the placeholder with your key.
-3. Install and run the app:
+Com Python 3.10 ou superior, instala as dependências e inicia a aplicação:
 
 ```powershell
-py -m pip install -r requirements.txt
-py app.py
+python -m pip install -e .
+python app.py
 ```
 
-4. Abra <http://127.0.0.1:5000> para usar a UI de teste.
+Abre [127.0.0.1:7860](http://127.0.0.1:7860). Também podes iniciar com `kyanos-tryon-studio --port 7860`.
 
-A chave é lida apenas pelo servidor Flask e nunca é enviada ao navegador.
+1. Seleciona ou arrasta a foto da pessoa e a foto da peça. São aceites ficheiros JPEG, PNG e WebP até 10 MB e 32 megapíxeis por imagem.
+2. Escreve um prompt ou escolhe uma das sugestões. Podes indicar a resolução pretendida e uma etiqueta de modelo para distinguir experiências.
+3. Seleciona **Validar teste**. A API valida as entradas e devolve as dimensões das imagens e o tempo de processamento. O histórico permite voltar a preencher a configuração dos últimos dez testes na página.
 
-## API
+O Studio arranca em modo de validação local. A validação não requer chaves, modelos ou chamadas externas e não gera uma imagem. As pré-visualizações e o histórico são temporários e os uploads não são guardados pela aplicação.
 
-### Criar um virtual try-on
+## API e integração
 
-`POST /api/v1/try-ons`
+A documentação interativa está em [`/docs`](http://127.0.0.1:7860/docs) e o esquema em `/openapi.json`. `GET /api/v1/health` devolve a lista de modelos registados e os limites das entradas.
 
-```bash
-curl -X POST http://127.0.0.1:5000/api/v1/try-ons \
-	-F "person_image=@./person.jpg" \
-	-F "garment_image=@./garment.png" \
-	-F "prompt=Criar um virtual try-on fotorrealista, preservando rosto, pose e fundo; vestir a pessoa com a peça da segunda imagem" \
-	-F "image_size=1K"
-```
-
-O pedido usa `multipart/form-data`. `person_image`, `garment_image` e `prompt` são obrigatórios. O prompt é definido integralmente pelo cliente e encaminhado ao Gemini sem composição adicional no servidor. As imagens aceitam JPEG, PNG ou WebP até 10 MB cada; o pedido completo está limitado a 20 MB. `image_size` (`1K`, `2K` ou `4K`) é opcional.
-
-No browser, envie um `FormData` sem definir manualmente o header `Content-Type`:
-
-```javascript
-const body = new FormData();
-body.append("person_image", personFile);
-body.append("garment_image", garmentFile);
-body.append("prompt", "Create a photorealistic virtual try-on and preserve the person's identity, pose and background.");
-
-const response = await fetch("http://127.0.0.1:5000/api/v1/try-ons", {
-	method: "POST",
-	body,
-});
-```
-
-### Criar uma geração
-
-`POST /api/v1/generations`
-
-```bash
-curl -X POST http://127.0.0.1:5000/api/v1/generations \
-	-H "Content-Type: application/json" \
-	-d '{"prompt":"Um tênis futurista em um estúdio branco","temperature":1,"image_size":"1K"}'
-```
-
-Resposta:
-
-```json
-{
-	"id": "2a09f217-b59c-47c7-9c1a-8787fef49ff1",
-	"status": "completed",
-	"model": "models/gemini-3.1-flash-lite-image",
-	"output": {
-		"text": "",
-		"images": [
-			{
-				"mime_type": "image/png",
-				"data_url": "data:image/png;base64,..."
-			}
-		]
-	}
-}
-```
-
-O identificador também é retornado no header `X-Request-ID`. Erros seguem o formato `{ "id", "status": "failed", "error": { "code", "message" } }`.
-
-### Estado do serviço
-
-`GET /api/v1/health` informa se o servidor está ativo e se a chave Gemini foi configurada.
-
-A especificação completa está em [`openapi.yaml`](openapi.yaml).
-
-## Testes
+`POST /api/v1/try-ons` recebe os campos `person_image`, `garment_image`, `prompt`, `image_size`, `model` e `validate_only` em multipart. Por exemplo:
 
 ```powershell
-py -m unittest -v
+curl.exe http://127.0.0.1:7860/api/v1/try-ons `
+  -F "person_image=@pessoa.jpg" `
+  -F "garment_image=@peca.png" `
+  -F "prompt=Vestir a pessoa com a peça da segunda imagem e preservar o rosto e a pose." `
+  -F "image_size=2K" `
+  -F "model=experiencia-a" `
+  -F "validate_only=true"
+```
+
+Em validação, a resposta tem estado `validated` e `output: null`. Com um modelo, tem estado `completed` e `output` contém `text` e `images`. Um pedido de geração sem modelos disponíveis devolve HTTP 503. As respostas do endpoint incluem `X-Request-ID`.
+
+Para ligar um modelo, implementa `TryOnModel.generate(TryOnInput) -> TryOnOutput` em [`try_on.py`](src/kyanos_tryon/try_on.py) e passa uma instância a `create_app(models={"nome-do-modelo": adapter})` em [`webapp.py`](src/kyanos_tryon/webapp.py). O adaptador recebe os bytes das imagens, o prompt sem alterações e a resolução solicitada. A interface deteta os modelos registados e apresenta as imagens devolvidas no painel de resultados.
+
+## Estrutura e testes
+
+- `src/kyanos_tryon/webapp.py` serve a interface e trata os pedidos.
+- `src/kyanos_tryon/try_on.py` define os dados e o contrato do adaptador.
+- `src/kyanos_tryon/web_assets/` contém o HTML, CSS e JavaScript do Studio.
+- `tests/` verifica a API em modo de validação e com um adaptador de teste.
+
+```powershell
+python -m pip install -e ".[dev]"
+python -m pytest
 ```
