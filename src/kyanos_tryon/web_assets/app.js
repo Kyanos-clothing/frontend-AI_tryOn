@@ -2,6 +2,7 @@ const form = document.querySelector("#studio-form");
 const promptInput = document.querySelector("#prompt-input");
 const modelInput = document.querySelector("#model-input");
 const imageSize = document.querySelector("#image-size");
+const testSettings = document.querySelector("#test-settings");
 const characterCount = document.querySelector("#character-count");
 const formError = document.querySelector("#form-error");
 const runLabel = document.querySelector("#run-label");
@@ -10,8 +11,9 @@ const responseBody = document.querySelector("#response-body");
 const responseEmpty = document.querySelector("#response-empty");
 const showResult = document.querySelector("#show-result");
 const showOriginal = document.querySelector("#show-original");
-const originalImage = document.querySelector("#original-image");
-const originalPreview = document.querySelector("#original-preview");
+const viewControls = document.querySelector("#view-controls");
+const photoView = document.querySelector("#photo-view");
+const resultView = document.querySelector("#result-view");
 const generatedImages = document.querySelector("#generated-images");
 const modelText = document.querySelector("#model-text");
 const runSummary = document.querySelector("#run-summary");
@@ -48,7 +50,6 @@ const uploadSlots = [...document.querySelectorAll("[data-upload]")].map((element
 let maxImageMB = 10;
 let availableModels = [];
 let running = false;
-let selectedView = "result";
 
 function showMessage(element, message = "") {
   element.textContent = message;
@@ -56,29 +57,29 @@ function showMessage(element, message = "") {
 }
 
 function selectView(view) {
-  selectedView = view;
   const isOriginal = view === "original";
   showOriginal.setAttribute("aria-pressed", String(isOriginal));
   showResult.setAttribute("aria-pressed", String(!isOriginal));
-  originalImage.hidden = !isOriginal;
-  generatedImages.hidden = isOriginal || !generatedImages.childElementCount;
-  responseEmpty.hidden = isOriginal || !generatedImages.hidden;
+  photoView.hidden = !isOriginal;
+  resultView.hidden = isOriginal;
 }
 
-function setResult(state, label, title, description, icon = "frame") {
+function setResult(state, label, title, description, icon = "shirt") {
   resultStatus.dataset.state = state;
   resultStatus.textContent = label;
   document.querySelector("#output-title").textContent = title;
   document.querySelector("#output-description").textContent = description;
   document.querySelector("#state-icon").setAttribute("href", "#icon-" + icon);
-  selectView(selectedView);
+  generatedImages.hidden = !generatedImages.childElementCount;
+  responseEmpty.hidden = !generatedImages.hidden;
 }
 
 function clearResult() {
   generatedImages.replaceChildren();
   showMessage(modelText);
   runSummary.hidden = true;
-  setResult("idle", "Waiting", "Your try-on will appear here", "Upload both photos to validate the test.");
+  viewControls.hidden = true;
+  selectView("original");
 }
 
 function setImage(slot, file) {
@@ -109,15 +110,6 @@ function setImage(slot, file) {
   showMessage(slot.error);
   showMessage(formError);
 
-  if (slot.field === "person_image") {
-    showOriginal.disabled = !file;
-    if (slot.url) {
-      originalPreview.src = slot.url;
-    } else {
-      originalPreview.removeAttribute("src");
-      selectView("result");
-    }
-  }
   clearResult();
 }
 
@@ -250,11 +242,13 @@ form.addEventListener("submit", async (event) => {
   showMessage(formError);
   const missing = uploadSlots.find((slot) => !slot.file);
   if (missing) {
+    selectView("original");
     showMessage(missing.error, "Upload this image to continue.");
     missing.input.focus();
     return;
   }
   if (!promptInput.value.trim()) {
+    testSettings.open = true;
     showMessage(formError, "Enter a prompt to continue.");
     promptInput.focus();
     return;
@@ -266,6 +260,7 @@ form.addEventListener("submit", async (event) => {
   for (const slot of uploadSlots) payload.set(slot.field, slot.file);
 
   clearResult();
+  viewControls.hidden = false;
   selectView("result");
   setRunning(true);
   setResult("running", "In progress", validateOnly ? "Validating the test…" : "Generating the try-on…", "The Studio is processing your request.", "flask");

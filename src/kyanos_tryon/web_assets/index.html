@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content="The Kyanos local playground for virtual try-on." />
-    <title>Virtual Try-On · Kyanos AI Studio</title>
+    <title>Virtual Try-On · Kyanos</title>
     <link rel="stylesheet" href="/assets/styles.css" />
     <script src="/assets/app.js" defer></script>
   </head>
@@ -13,104 +13,120 @@
       <symbol id="icon-upload" viewBox="0 0 24 24">
         <path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4" />
       </symbol>
+      <symbol id="icon-close" viewBox="0 0 24 24">
+        <path d="m6 6 12 12M18 6 6 18" />
+      </symbol>
       <symbol id="icon-shirt" viewBox="0 0 24 24">
         <path d="M8.5 3.5a3.5 3.5 0 0 0 7 0l5.5 3 2 4-4.5 2-1.5-2V21H7V10.5l-1.5 2L1 10.5l2-4z" />
       </symbol>
-      <symbol id="icon-frame" viewBox="0 0 24 24">
-        <path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m8 0h3a2 2 0 0 0 2-2v-3" />
-        <circle cx="10" cy="9" r="1.5" /><path d="m6.5 16 3-3 2.5 2 3.5-4 2 2.5" />
-      </symbol>
       <symbol id="icon-flask" viewBox="0 0 24 24">
         <path d="M9 3h6m-5 0v7l-6 8a2 2 0 0 0 1.6 3.2h12.8A2 2 0 0 0 20 18l-6-8V3M7 15h10" />
-      </symbol>
-      <symbol id="icon-history" viewBox="0 0 24 24">
-        <path d="M3 12a9 9 0 1 1 2.5 6.2M3 12V6m0 6h6m3-5v5l3 2" />
       </symbol>
       <symbol id="icon-check" viewBox="0 0 24 24">
         <path d="m5 12 4 4L19 6" />
       </symbol>
       <symbol id="icon-lock" viewBox="0 0 24 24">
-        <rect x="5" y="10" width="14" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3" />
-      </symbol>
-      <symbol id="icon-code" viewBox="0 0 24 24">
-        <path d="m8 6-6 6 6 6m8-12 6 6-6 6m-3-15-2 18" />
+        <rect x="5" y="10" width="14" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" />
       </symbol>
     </svg>
 
     <header class="site-header">
-      <nav class="navigation" aria-label="Kyanos AI Studio">
-        <div class="navigation-context">
-          <span>AI Studio</span><span class="navigation-divider" aria-hidden="true"></span>
-          <span class="navigation-detail">Playground</span>
-        </div>
-        <a class="brand" href="/" aria-label="Kyanos AI Studio home">kyanos</a>
-        <div class="navigation-tools">
-          <a class="api-link" href="/docs" target="_blank" rel="noopener" aria-label="API documentation">
-            <svg class="icon" aria-hidden="true"><use href="#icon-code" /></svg>
-            <span>API</span>
-          </a>
-          <div class="model-status" id="model-status" role="status">
-            <span class="status-dot" aria-hidden="true"></span>
-            <span id="model-state-label">Connecting</span>
-          </div>
-        </div>
-      </nav>
+      <a class="brand" href="/" aria-label="Kyanos home">Kyanos</a>
     </header>
 
-    <main class="page-shell">
-      <section class="intro" aria-labelledby="page-title">
-        <h1 id="page-title">Virtual try-on</h1>
-        <p>Upload a person and garment photo to test your try-on prompt.</p>
-      </section>
+    <main class="workspace" aria-labelledby="page-title">
+      <header class="workspace-header">
+        <div>
+          <h1 id="page-title">Virtual try-on</h1>
+          <p>See how a garment could look on you.</p>
+        </div>
+        <span class="model-status" id="model-status" role="status">
+          <span id="model-state-label">Connecting</span>
+        </span>
+      </header>
 
-      <div class="studio">
-        <form class="configuration" id="studio-form" novalidate>
-          <section class="panel person-panel" data-upload="person_image" aria-labelledby="person-heading">
-            <div class="slot-heading">
-              <h2 id="person-heading"><label for="person-image">Upload your photo</label></h2>
-              <button class="text-button remove-image" type="button" aria-label="Remove person photo" hidden>Remove</button>
-            </div>
-            <p class="slot-hint" id="person-hint">Use a full-length photo facing the camera.</p>
-            <label class="dropzone" for="person-image">
-              <input id="person-image" name="person_image" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="person-hint person-limits person-error" />
-              <span class="dropzone-empty">
-                <span class="upload-icon"><svg class="icon" aria-hidden="true"><use href="#icon-upload" /></svg></span>
-                <strong>Choose or drop a photo</strong>
-                <span class="dropzone-meta" id="person-limits">JPG, PNG or WebP · Up to 10&nbsp;MB</span>
-              </span>
-              <img class="preview" alt="Selected person photo" hidden />
-              <span class="replace-hint" hidden>Replace photo</span>
-            </label>
-            <p class="upload-error" id="person-error" role="alert" hidden></p>
-          </section>
-
-          <section class="panel garment-panel" data-upload="garment_image" aria-labelledby="garment-heading">
-            <div class="slot-heading">
-              <h2 id="garment-heading"><label for="garment-image">Trying on</label></h2>
-              <button class="text-button remove-image" type="button" aria-label="Remove garment photo" hidden>Remove</button>
-            </div>
+      <form class="workspace-grid" id="studio-form" novalidate>
+        <aside class="garment-panel" data-upload="garment_image" aria-labelledby="garment-heading">
+          <h2 id="garment-heading">Trying on</h2>
+          <div class="upload-slot">
             <label class="dropzone" for="garment-image">
-              <input id="garment-image" name="garment_image" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="garment-hint garment-limits garment-error" />
+              <input id="garment-image" name="garment_image" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="garment-hint file-limits garment-error" />
               <span class="dropzone-empty">
                 <span class="upload-icon"><svg class="icon" aria-hidden="true"><use href="#icon-shirt" /></svg></span>
                 <strong>Choose garment</strong>
-                <span class="dropzone-meta">or drag it here</span>
               </span>
               <img class="preview" alt="Selected garment photo" hidden />
-              <span class="replace-hint" hidden>Replace photo</span>
+              <span class="replace-hint" hidden>Replace</span>
             </label>
-            <p class="slot-hint" id="garment-hint">Use a clear photo of the entire garment.</p>
-            <p class="file-limits" id="garment-limits">JPG, PNG or WebP · 10&nbsp;MB max</p>
-            <p class="upload-error" id="garment-error" role="alert" hidden></p>
+            <button class="remove-image" type="button" aria-label="Remove garment photo" hidden>
+              <svg class="icon" aria-hidden="true"><use href="#icon-close" /></svg>
+            </button>
+          </div>
+          <p class="slot-hint" id="garment-hint">Use a clear photo of the whole garment.</p>
+          <p class="upload-error" id="garment-error" role="alert" hidden></p>
+        </aside>
+
+        <section class="photo-panel" aria-label="Photo try-on">
+          <div class="view-controls" id="view-controls" role="group" aria-label="Image view" hidden>
+            <button class="view-button" type="button" id="show-original" aria-pressed="true">Your photo</button>
+            <button class="view-button" type="button" id="show-result" aria-pressed="false">Try-on result</button>
+          </div>
+
+          <section id="photo-view" data-upload="person_image" aria-labelledby="person-heading">
+            <h2 id="person-heading">Upload your photo</h2>
+            <p class="slot-hint" id="person-hint">For the best result, use a full-length photo facing the camera.</p>
+            <div class="upload-slot">
+              <label class="dropzone" for="person-image">
+                <input id="person-image" name="person_image" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="person-hint file-limits person-error" />
+                <span class="dropzone-empty">
+                  <span class="upload-icon"><svg class="icon" aria-hidden="true"><use href="#icon-upload" /></svg></span>
+                  <strong>Choose or drop a photo</strong>
+                </span>
+                <img class="preview" alt="Selected person photo" hidden />
+                <span class="replace-hint" hidden>Replace</span>
+              </label>
+              <button class="remove-image" type="button" aria-label="Remove person photo" hidden>
+                <svg class="icon" aria-hidden="true"><use href="#icon-close" /></svg>
+              </button>
+            </div>
+            <p class="upload-error" id="person-error" role="alert" hidden></p>
           </section>
 
-          <section class="panel prompt-panel" aria-labelledby="prompt-heading">
-            <div class="panel-heading">
-              <h2 id="prompt-heading"><label for="prompt-input">Prompt</label></h2>
+          <section id="result-view" aria-labelledby="response-heading" hidden>
+            <div class="section-heading">
+              <h2 id="response-heading">Try-on result</h2>
+              <span class="result-status" id="result-status" aria-live="polite"></span>
+            </div>
+            <div class="response-body" aria-busy="false" id="response-body">
+              <div class="response-empty" id="response-empty" role="status">
+                <svg class="icon result-icon" aria-hidden="true"><use id="state-icon" href="#icon-shirt" /></svg>
+                <strong id="output-title"></strong>
+                <p id="output-description"></p>
+              </div>
+              <div class="generated-images" id="generated-images" hidden></div>
+            </div>
+            <p class="model-text" id="model-text" hidden></p>
+            <dl class="run-summary" id="run-summary" hidden>
+              <div><dt>Person</dt><dd id="person-dimensions"></dd></div>
+              <div><dt>Garment</dt><dd id="garment-dimensions"></dd></div>
+              <div><dt>Time</dt><dd id="elapsed-time"></dd></div>
+            </dl>
+          </section>
+
+          <p class="form-error" id="form-error" role="alert" hidden></p>
+          <button type="submit" class="run-button">
+            <svg class="icon" aria-hidden="true"><use href="#icon-flask" /></svg>
+            <span id="run-label">Validate test</span>
+          </button>
+
+          <details class="test-settings" id="test-settings">
+            <summary>Test settings</summary>
+            <div class="prompt-heading">
+              <label for="prompt-input">Prompt</label>
               <span class="character-count" id="character-count"></span>
             </div>
             <textarea id="prompt-input" name="prompt" maxlength="4000" rows="4" required placeholder="Describe the result you want." aria-describedby="character-count"></textarea>
-            <div class="presets" aria-label="Prompt presets">
+            <div class="presets" role="group" aria-label="Prompt presets">
               <button type="button" class="prompt-preset" data-preset="realistic" aria-pressed="true">Photorealistic</button>
               <button type="button" class="prompt-preset" data-preset="detail" aria-pressed="false">Garment details</button>
               <button type="button" class="prompt-preset" data-preset="minimal" aria-pressed="false">Change clothing only</button>
@@ -119,8 +135,8 @@
               <label for="model-input">
                 <span>Model</span>
                 <input id="model-input" name="model" type="text" maxlength="100" placeholder="Optional label" autocomplete="off" list="available-models" />
-                <datalist id="available-models"></datalist>
               </label>
+              <datalist id="available-models"></datalist>
               <label for="image-size">
                 <span>Resolution</span>
                 <select id="image-size" name="image_size">
@@ -130,58 +146,21 @@
                 </select>
               </label>
             </div>
-            <p class="form-error" id="form-error" role="alert" hidden></p>
-            <button type="submit" class="run-button" id="run-button">
-              <svg class="icon" aria-hidden="true"><use href="#icon-flask" /></svg>
-              <span id="run-label">Validate test</span>
-            </button>
-          </section>
-        </form>
+            <div class="section-heading history-heading">
+              <h3>Session history</h3>
+              <button type="button" class="text-button" id="clear-history" hidden>Clear history</button>
+            </div>
+            <p id="history-empty">Tests from this session appear here.</p>
+            <ul id="history-list" hidden></ul>
+            <a class="text-button api-link" href="/docs" target="_blank" rel="noopener">API documentation</a>
+          </details>
 
-        <section class="panel response-panel" aria-labelledby="response-heading">
-          <div class="panel-heading">
-            <h2 id="response-heading">Try-on preview</h2>
-            <span class="result-status" id="result-status" aria-live="polite">Waiting</span>
-          </div>
-          <div class="view-controls" role="group" aria-label="Image view">
-            <button class="view-button" type="button" id="show-result" aria-pressed="true">Virtual try-on</button>
-            <button class="view-button" type="button" id="show-original" aria-pressed="false" disabled>Original photo</button>
-          </div>
-          <div class="response-body" aria-busy="false" id="response-body">
-            <div class="response-empty" id="response-empty" role="status">
-              <span class="result-icon"><svg class="icon" aria-hidden="true"><use id="state-icon" href="#icon-frame" /></svg></span>
-              <strong id="output-title">Your try-on will appear here</strong>
-              <p id="output-description">Upload both photos to validate the test.</p>
-            </div>
-            <div class="original-image" id="original-image" hidden>
-              <img id="original-preview" alt="Original photo of the person" />
-            </div>
-            <div class="generated-images" id="generated-images" hidden></div>
-          </div>
-          <p class="model-text" id="model-text" hidden></p>
-          <dl class="run-summary" id="run-summary" hidden>
-            <div><dt>Person</dt><dd id="person-dimensions"></dd></div>
-            <div><dt>Garment</dt><dd id="garment-dimensions"></dd></div>
-            <div><dt>Time</dt><dd id="elapsed-time"></dd></div>
-          </dl>
-          <div class="privacy-note">
-            <svg class="icon" aria-hidden="true"><use href="#icon-lock" /></svg>
-            <span id="privacy-label">Validation runs locally. The Studio does not retain uploads.</span>
+          <div class="workspace-footnotes">
+            <span id="file-limits">JPG, PNG or WebP · Up to 10&nbsp;MB per image</span>
+            <span><svg class="icon" aria-hidden="true"><use href="#icon-lock" /></svg><span id="privacy-label">Validation runs locally.</span></span>
           </div>
         </section>
-      </div>
-
-      <section class="history-panel" aria-labelledby="history-heading">
-        <div class="panel-heading">
-          <h2 id="history-heading"><svg class="icon" aria-hidden="true"><use href="#icon-history" /></svg> Session history</h2>
-          <button type="button" class="text-button" id="clear-history" hidden>Clear history</button>
-        </div>
-        <p id="history-empty">Tests from this session appear here.</p>
-        <ul id="history-list" hidden></ul>
-      </section>
+      </form>
     </main>
-    <footer class="site-footer">
-      <span>Kyanos AI Studio</span><span>Virtual Try-On</span>
-    </footer>
   </body>
 </html>
