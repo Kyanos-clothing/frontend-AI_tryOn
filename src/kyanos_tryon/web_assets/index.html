@@ -10,8 +10,8 @@
   </head>
   <body>
     <svg xmlns="http://www.w3.org/2000/svg" class="icon-library" aria-hidden="true">
-      <symbol id="icon-person" viewBox="0 0 24 24">
-        <circle cx="12" cy="8" r="3" /><path d="M5 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1" />
+      <symbol id="icon-upload" viewBox="0 0 24 24">
+        <path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4" />
       </symbol>
       <symbol id="icon-shirt" viewBox="0 0 24 24">
         <path d="M8.5 3.5a3.5 3.5 0 0 0 7 0l5.5 3 2 4-4.5 2-1.5-2V21H7V10.5l-1.5 2L1 10.5l2-4z" />
@@ -59,55 +59,49 @@
 
     <main class="page-shell">
       <section class="intro" aria-labelledby="page-title">
-        <h1 id="page-title">Virtual <span>try-on.</span></h1>
-        <p>Upload a photo of the person and a photo of the garment. Edit the prompt and validate your try-on settings.</p>
+        <h1 id="page-title">Virtual try-on</h1>
+        <p>Upload a person and garment photo to test your try-on prompt.</p>
       </section>
 
       <div class="studio">
         <form class="configuration" id="studio-form" novalidate>
-          <section class="panel image-panel" aria-labelledby="images-heading">
-            <div class="panel-heading">
-              <h2 id="images-heading">Reference images</h2>
-              <span class="file-limits">JPG, PNG, WebP · 10 MB per image</span>
+          <section class="panel person-panel" data-upload="person_image" aria-labelledby="person-heading">
+            <div class="slot-heading">
+              <h2 id="person-heading"><label for="person-image">Upload your photo</label></h2>
+              <button class="text-button remove-image" type="button" aria-label="Remove person photo" hidden>Remove</button>
             </div>
-            <div class="upload-grid">
-              <div class="image-slot" data-upload="person_image">
-                <div class="slot-heading">
-                  <label for="person-image">Person photo</label>
-                  <button class="text-button remove-image" type="button" aria-label="Remove person photo" hidden>Remove</button>
-                </div>
-                <label class="dropzone" for="person-image">
-                  <input id="person-image" name="person_image" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="person-hint person-error" />
-                  <span class="dropzone-empty">
-                    <span class="upload-icon"><svg class="icon" aria-hidden="true"><use href="#icon-person" /></svg></span>
-                    <strong>Choose photo</strong>
-                    <span class="dropzone-meta">or drag it here</span>
-                  </span>
-                  <img class="preview" alt="Selected person photo" hidden />
-                  <span class="replace-hint" hidden>Replace photo</span>
-                </label>
-                <p class="slot-hint" id="person-hint">Use a well-lit, front-facing photo.</p>
-                <p class="upload-error" id="person-error" role="alert" hidden></p>
-              </div>
-              <div class="image-slot" data-upload="garment_image">
-                <div class="slot-heading">
-                  <label for="garment-image">Garment photo</label>
-                  <button class="text-button remove-image" type="button" aria-label="Remove garment photo" hidden>Remove</button>
-                </div>
-                <label class="dropzone" for="garment-image">
-                  <input id="garment-image" name="garment_image" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="garment-hint garment-error" />
-                  <span class="dropzone-empty">
-                    <span class="upload-icon"><svg class="icon" aria-hidden="true"><use href="#icon-shirt" /></svg></span>
-                    <strong>Choose garment</strong>
-                    <span class="dropzone-meta">or drag it here</span>
-                  </span>
-                  <img class="preview" alt="Selected garment photo" hidden />
-                  <span class="replace-hint" hidden>Replace photo</span>
-                </label>
-                <p class="slot-hint" id="garment-hint">Use a clear photo of the entire garment.</p>
-                <p class="upload-error" id="garment-error" role="alert" hidden></p>
-              </div>
+            <p class="slot-hint" id="person-hint">Use a full-length photo facing the camera.</p>
+            <label class="dropzone" for="person-image">
+              <input id="person-image" name="person_image" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="person-hint person-limits person-error" />
+              <span class="dropzone-empty">
+                <span class="upload-icon"><svg class="icon" aria-hidden="true"><use href="#icon-upload" /></svg></span>
+                <strong>Choose or drop a photo</strong>
+                <span class="dropzone-meta" id="person-limits">JPG, PNG or WebP · Up to 10&nbsp;MB</span>
+              </span>
+              <img class="preview" alt="Selected person photo" hidden />
+              <span class="replace-hint" hidden>Replace photo</span>
+            </label>
+            <p class="upload-error" id="person-error" role="alert" hidden></p>
+          </section>
+
+          <section class="panel garment-panel" data-upload="garment_image" aria-labelledby="garment-heading">
+            <div class="slot-heading">
+              <h2 id="garment-heading"><label for="garment-image">Trying on</label></h2>
+              <button class="text-button remove-image" type="button" aria-label="Remove garment photo" hidden>Remove</button>
             </div>
+            <label class="dropzone" for="garment-image">
+              <input id="garment-image" name="garment_image" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="garment-hint garment-limits garment-error" />
+              <span class="dropzone-empty">
+                <span class="upload-icon"><svg class="icon" aria-hidden="true"><use href="#icon-shirt" /></svg></span>
+                <strong>Choose garment</strong>
+                <span class="dropzone-meta">or drag it here</span>
+              </span>
+              <img class="preview" alt="Selected garment photo" hidden />
+              <span class="replace-hint" hidden>Replace photo</span>
+            </label>
+            <p class="slot-hint" id="garment-hint">Use a clear photo of the entire garment.</p>
+            <p class="file-limits" id="garment-limits">JPG, PNG or WebP · 10&nbsp;MB max</p>
+            <p class="upload-error" id="garment-error" role="alert" hidden></p>
           </section>
 
           <section class="panel prompt-panel" aria-labelledby="prompt-heading">
@@ -146,7 +140,7 @@
 
         <section class="panel response-panel" aria-labelledby="response-heading">
           <div class="panel-heading">
-            <h2 id="response-heading">Result</h2>
+            <h2 id="response-heading">Try-on preview</h2>
             <span class="result-status" id="result-status" aria-live="polite">Waiting</span>
           </div>
           <div class="view-controls" role="group" aria-label="Image view">
