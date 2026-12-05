@@ -1,23 +1,23 @@
 # Kyanos Virtual Try-On Studio
 
-Playground local para preparar experiências de prova virtual com uma fotografia da pessoa, uma imagem da peça e um prompt. A estrutura em Python, o servidor FastAPI e a interface estática seguem o [Kyanos AI Studio do ai-clothing-classifier](https://github.com/Kyanos-clothing/ai-clothing-classifier), a partir do commit `45df6f2`.
+Kyanos Studio is a local playground for virtual try-on experiments using a person photo, a garment photo, and a prompt. Its Python package, FastAPI server, and static interface follow the [Kyanos AI Studio in ai-clothing-classifier](https://github.com/Kyanos-clothing/ai-clothing-classifier) at commit `45df6f2`.
 
-## Começar
+## Getting started
 
-Com Python 3.10 ou superior e GNU Make, instala as dependências e inicia o Studio:
+Use Python 3.10 or later and GNU Make to install the dependencies and start the Studio.
 
 ```sh
 make install
 make dev
 ```
 
-`make install` cria um ambiente virtual em `.venv` no Linux e no WSL, ou em `.venv-windows` no Windows. Os restantes comandos do Makefile usam esse ambiente sem precisares de o ativar.
+`make install` creates a virtual environment in `.venv` on Linux and WSL or `.venv-windows` on Windows. The Makefile uses that environment automatically.
 
-Se o Ubuntu indicar que falta o módulo `venv` ou o `ensurepip`, instala `python3-venv` com `sudo apt install python3-venv` e repete `make install`.
+If Ubuntu reports that `venv` or `ensurepip` is missing, run `sudo apt install python3-venv`, then retry `make install`.
 
-Podes alterar a porta com `make dev PORT=8000` ou escolher o Python que cria o ambiente com `make install PYTHON=python3.12`.
+Use `make dev PORT=8000` to change the port or `make install PYTHON=python3.12` to select the interpreter that creates the environment.
 
-Se estiveres a usar PowerShell sem GNU Make, os comandos equivalentes para arrancar são:
+In PowerShell, you can start the Studio directly.
 
 ```powershell
 python -m venv .venv-windows
@@ -25,42 +25,42 @@ python -m venv .venv-windows
 .\.venv-windows\Scripts\python.exe app.py
 ```
 
-Abre [127.0.0.1:7860](http://127.0.0.1:7860). Com o ambiente virtual ativado, também podes iniciar com `kyanos-tryon-studio --port 7860`.
+Open [127.0.0.1:7860](http://127.0.0.1:7860). With the virtual environment active, you can also run `kyanos-tryon-studio --port 7860`.
 
-1. Seleciona ou arrasta a foto da pessoa e a foto da peça. São aceites ficheiros JPEG, PNG e WebP até 10 MB e 32 megapíxeis por imagem.
-2. Escreve um prompt ou escolhe uma das sugestões. Podes indicar a resolução pretendida e uma etiqueta de modelo para distinguir experiências.
-3. Seleciona **Validar teste**. A API valida as entradas e devolve as dimensões das imagens e o tempo de processamento. O histórico permite voltar a preencher a configuração dos últimos dez testes na página.
+1. Select or drag in the person and garment photos. The Studio accepts JPEG, PNG, and WebP files up to 10 MB and 32 megapixels per image.
+2. Write a prompt or choose a preset. Select a resolution and, optionally, enter a model label to distinguish your experiments.
+3. Select **Validate test**. The API checks the inputs and returns the image dimensions and processing time. Use the session history to restore the settings from any of the last ten tests.
 
-O Studio arranca em modo de validação local. A validação não requer chaves, modelos ou chamadas externas e não gera uma imagem. As pré-visualizações e o histórico são temporários e os uploads não são guardados pela aplicação.
+The Studio starts in local validation mode. Validation checks the inputs without API keys, models, external calls, or image generation. Previews and history last for the current page session. The Studio does not retain uploads.
 
-## API e integração
+## API and integration
 
-A documentação interativa está em [`/docs`](http://127.0.0.1:7860/docs) e o esquema em `/openapi.json`. `GET /api/v1/health` devolve a lista de modelos registados e os limites das entradas.
+The interactive API reference is available at [`/docs`](http://127.0.0.1:7860/docs), and the OpenAPI schema is at `/openapi.json`. `GET /api/v1/health` returns the registered models and input limits.
 
-`POST /api/v1/try-ons` recebe os campos `person_image`, `garment_image`, `prompt`, `image_size`, `model` e `validate_only` em multipart. Por exemplo:
+`POST /api/v1/try-ons` accepts the multipart fields `person_image`, `garment_image`, `prompt`, `image_size`, `model`, and `validate_only`.
 
 ```powershell
 curl.exe http://127.0.0.1:7860/api/v1/try-ons `
-  -F "person_image=@pessoa.jpg" `
-  -F "garment_image=@peca.png" `
-  -F "prompt=Vestir a pessoa com a peça da segunda imagem e preservar o rosto e a pose." `
+  -F "person_image=@person.jpg" `
+  -F "garment_image=@garment.png" `
+  -F "prompt=Dress the person in the garment from the second image and preserve their face and pose." `
   -F "image_size=2K" `
-  -F "model=experiencia-a" `
+  -F "model=experiment-a" `
   -F "validate_only=true"
 ```
 
-Em validação, a resposta tem estado `validated` e `output: null`. Com um modelo, tem estado `completed` e `output` contém `text` e `images`. Um pedido de geração sem modelos disponíveis devolve HTTP 503. As respostas do endpoint incluem `X-Request-ID`.
+Validation returns status `validated` and `output: null`. Successful generation returns status `completed` with `text` and `images` in `output`. A generation request without a registered model returns HTTP 503. Endpoint responses include `X-Request-ID`.
 
-Para ligar um modelo, implementa `TryOnModel.generate(TryOnInput) -> TryOnOutput` em [`try_on.py`](src/kyanos_tryon/try_on.py) e passa uma instância a `create_app(models={"nome-do-modelo": adapter})` em [`webapp.py`](src/kyanos_tryon/webapp.py). O adaptador recebe os bytes das imagens, o prompt sem alterações e a resolução solicitada. A interface deteta os modelos registados e apresenta as imagens devolvidas no painel de resultados.
+To connect a model, implement the `TryOnModel.generate(TryOnInput) -> TryOnOutput` contract defined in [`try_on.py`](src/kyanos_tryon/try_on.py). Pass the adapter to `create_app(models={"model-name": adapter})` in [`webapp.py`](src/kyanos_tryon/webapp.py). The adapter receives the image bytes, the original prompt, and the requested resolution. The interface detects registered models and displays their images in the results panel.
 
-## Estrutura e testes
+## Project structure and tests
 
-- `src/kyanos_tryon/webapp.py` serve a interface e trata os pedidos.
-- `src/kyanos_tryon/try_on.py` define os dados e o contrato do adaptador.
-- `src/kyanos_tryon/web_assets/` contém o HTML, CSS e JavaScript do Studio.
-- `tests/` verifica a API em modo de validação e com um adaptador de teste.
+- `src/kyanos_tryon/webapp.py` serves the interface and handles API requests.
+- `src/kyanos_tryon/try_on.py` defines the adapter contract and data types.
+- `src/kyanos_tryon/web_assets/` contains the Studio's HTML, CSS, and JavaScript.
+- `tests/` covers the API in validation mode and with a test adapter.
 
-Usa `make test` para correr os testes ou `make check` para correr o Ruff e os testes. Para testar sem GNU Make:
+Use `make test` to run the test suite or `make check` to run Ruff and the tests. In PowerShell, you can run the tests directly.
 
 ```powershell
 .\.venv-windows\Scripts\python.exe -m pip install -e ".[dev]"

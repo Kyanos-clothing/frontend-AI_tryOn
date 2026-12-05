@@ -78,16 +78,16 @@ function clearResult() {
   generatedImages.replaceChildren();
   showMessage(modelText);
   runSummary.hidden = true;
-  setResult("idle", "A aguardar", "A tua prova virtual aparece aqui", "Adiciona as duas fotografias para validar o teste.");
+  setResult("idle", "Waiting", "Your try-on will appear here", "Upload both photos to validate the test.");
 }
 
 function setImage(slot, file) {
   if (file && !imageExtensions.has(file.type)) {
-    showMessage(slot.error, "Escolhe um ficheiro JPG, PNG ou WebP.");
+    showMessage(slot.error, "Choose a JPG, PNG, or WebP file.");
     return;
   }
   if (file && (!file.size || file.size > maxImageMB * 1024 * 1024)) {
-    showMessage(slot.error, "Escolhe um ficheiro com conteúdo e até " + maxImageMB + " MB.");
+    showMessage(slot.error, "Choose a non-empty image file up to " + maxImageMB + " MB.");
     return;
   }
 
@@ -132,7 +132,7 @@ for (const slot of uploadSlots) {
     slot.input.focus();
   });
   slot.preview.addEventListener("error", () => {
-    if (slot.file) showMessage(slot.error, "O navegador não conseguiu abrir esta imagem.");
+    if (slot.file) showMessage(slot.error, "Your browser could not open this image.");
   });
 
   for (const eventName of ["dragenter", "dragover", "dragleave", "drop"]) {
@@ -174,8 +174,8 @@ function setRunning(value) {
   responseBody.setAttribute("aria-busy", String(value));
   const hasModels = Boolean(availableModels.length);
   runLabel.textContent = value
-    ? (hasModels ? "A gerar…" : "A validar…")
-    : (hasModels ? "Gerar prova virtual" : "Validar teste");
+    ? (hasModels ? "Generating…" : "Validating…")
+    : (hasModels ? "Generate try-on" : "Validate test");
 }
 
 function renderOutput(data) {
@@ -184,13 +184,13 @@ function renderOutput(data) {
     if (!extension || !output.data_url.startsWith("data:" + output.mime_type + ";base64,")) continue;
     const figure = document.createElement("figure");
     const image = new Image();
-    image.alt = "Prova virtual gerada";
+    image.alt = "Generated virtual try-on";
     image.src = output.data_url;
     const download = document.createElement("a");
     download.className = "download-link";
     download.download = "kyanos-try-on-" + (generatedImages.childElementCount + 1) + "." + extension;
     download.href = output.data_url;
-    download.textContent = "Descarregar imagem";
+    download.textContent = "Download image";
     figure.append(image, download);
     generatedImages.append(figure);
   }
@@ -202,9 +202,9 @@ function renderOutput(data) {
   runSummary.hidden = false;
 
   if (data.status === "validated") {
-    setResult("validated", "Validado", "Entradas validadas", "Liga um modelo para gerar a prova virtual.", "check");
+    setResult("validated", "Validated", "Inputs validated", "Connect a model to generate a try-on.", "check");
   } else {
-    setResult("completed", "Concluído", "Pedido concluído", "O modelo terminou o pedido sem devolver uma imagem.");
+    setResult("completed", "Completed", "Request complete", "The model completed the request without returning an image.");
   }
 }
 
@@ -221,7 +221,7 @@ function renderHistory() {
     const reuse = document.createElement("button");
     reuse.type = "button";
     reuse.className = "text-button";
-    reuse.textContent = "Reutilizar configuração";
+    reuse.textContent = "Reuse settings";
     reuse.addEventListener("click", () => {
       if (running) return;
       promptInput.value = entry.prompt;
@@ -250,12 +250,12 @@ form.addEventListener("submit", async (event) => {
   showMessage(formError);
   const missing = uploadSlots.find((slot) => !slot.file);
   if (missing) {
-    showMessage(missing.error, "Adiciona esta imagem para continuar.");
+    showMessage(missing.error, "Upload this image to continue.");
     missing.input.focus();
     return;
   }
   if (!promptInput.value.trim()) {
-    showMessage(formError, "Escreve um prompt para continuar.");
+    showMessage(formError, "Enter a prompt to continue.");
     promptInput.focus();
     return;
   }
@@ -268,27 +268,27 @@ form.addEventListener("submit", async (event) => {
   clearResult();
   selectView("result");
   setRunning(true);
-  setResult("running", "Em curso", validateOnly ? "A validar o teste…" : "A gerar a prova virtual…", "Aguarda enquanto o Studio processa o pedido.", "flask");
+  setResult("running", "In progress", validateOnly ? "Validating the test…" : "Generating the try-on…", "The Studio is processing your request.", "flask");
   try {
     const response = await fetch("/api/v1/try-ons", { method: "POST", body: payload });
     const data = await response.json().catch(() => null);
     if (!response.ok || !data) {
-      throw new Error(data?.error?.message || "O servidor não conseguiu processar o pedido.");
+      throw new Error(data?.error?.message || "The server could not process the request.");
     }
     renderOutput(data);
     history.unshift({
       prompt: String(payload.get("prompt")),
       model: data.model || "",
-      modelLabel: data.model || "Sem modelo",
+      modelLabel: data.model || "No model",
       imageSize: data.image_size,
-      time: new Date().toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" }),
-      status: data.status === "validated" ? "Validado" : "Concluído",
+      time: new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }),
+      status: data.status === "validated" ? "Validated" : "Completed",
     });
     if (history.length > 10) history.pop();
     renderHistory();
   } catch (error) {
-    const message = error instanceof TypeError ? "Não foi possível contactar o servidor local." : error.message;
-    setResult("error", "Erro", "Não foi possível concluir o teste", message);
+    const message = error instanceof TypeError ? "Could not reach the local server." : error.message;
+    setResult("error", "Error", "Could not complete the test", message);
     showMessage(formError, message);
   } finally {
     setRunning(false);
@@ -314,17 +314,17 @@ async function loadHealth() {
     }
     if (availableModels.length) {
       status.dataset.state = "ready";
-      label.textContent = "Modelo disponível";
+      label.textContent = "Model available";
       modelInput.placeholder = availableModels[0];
-      document.querySelector("#privacy-label").textContent = "O Studio não guarda os ficheiros enviados.";
+      document.querySelector("#privacy-label").textContent = "The Studio does not retain uploads.";
     } else {
       status.dataset.state = "local";
-      label.textContent = "Validação local";
+      label.textContent = "Local validation";
     }
     if (!running) setRunning(false);
   } catch {
     status.dataset.state = "offline";
-    label.textContent = "Servidor indisponível";
+    label.textContent = "Server unavailable";
   }
 }
 

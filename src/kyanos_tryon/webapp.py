@@ -67,29 +67,29 @@ def decode_image(content: bytes, mime_type: str, label: str) -> ImageInput:
     try:
         with Image.open(io.BytesIO(content), formats=list(IMAGE_FORMATS.values())) as image:
             if image.format != IMAGE_FORMATS[mime_type]:
-                raise ApiError(415, "image_type_mismatch", f"O formato de {label} não corresponde ao ficheiro.")
+                raise ApiError(415, "image_type_mismatch", f"The {label} image does not match its declared format.")
             width, height = image.size
             if width * height > MAX_IMAGE_PIXELS:
-                raise ApiError(413, "image_dimensions_too_large", f"A imagem de {label} excede 32 megapíxeis.")
+                raise ApiError(413, "image_dimensions_too_large", f"The {label} image exceeds 32 megapixels.")
             image.load()
     except Image.DecompressionBombError as exc:
-        raise ApiError(413, "image_dimensions_too_large", f"A imagem de {label} excede 32 megapíxeis.") from exc
+        raise ApiError(413, "image_dimensions_too_large", f"The {label} image exceeds 32 megapixels.") from exc
     except (UnidentifiedImageError, OSError, ValueError, SyntaxError) as exc:
-        raise ApiError(422, "invalid_image", f"Não foi possível ler a imagem de {label}.") from exc
+        raise ApiError(422, "invalid_image", f"Could not read the {label} image.") from exc
     return ImageInput(content=content, mime_type=mime_type, width=width, height=height)
 
 
 async def read_image_upload(upload: UploadFile, label: str) -> ImageInput:
     if not upload.filename:
-        raise ApiError(400, "missing_image", f"Adiciona a imagem de {label}.")
+        raise ApiError(400, "missing_image", f"Upload the {label} image.")
     mime_type = upload.content_type or ""
     if mime_type not in IMAGE_FORMATS:
-        raise ApiError(415, "unsupported_image_type", f"A imagem de {label} deve ser JPEG, PNG ou WebP.")
+        raise ApiError(415, "unsupported_image_type", f"The {label} image must be a JPEG, PNG, or WebP file.")
     content = await upload.read(MAX_IMAGE_BYTES + 1)
     if len(content) > MAX_IMAGE_BYTES:
-        raise ApiError(413, "image_too_large", f"A imagem de {label} deve ter até 10 MB.")
+        raise ApiError(413, "image_too_large", f"The {label} image must be 10 MB or smaller.")
     if not content:
-        raise ApiError(400, "empty_image", f"O ficheiro de {label} está vazio.")
+        raise ApiError(400, "empty_image", f"The {label} image file is empty.")
     return await run_in_threadpool(decode_image, content, mime_type, label)
 
 
@@ -98,7 +98,7 @@ def create_app(models: Mapping[str, TryOnModel] | None = None) -> FastAPI:
     registry = dict(models or {})
     studio = FastAPI(
         title="Kyanos Virtual Try-On Studio",
-        description="Playground local de prompts e imagens para prova virtual.",
+        description="A local playground for virtual try-on prompts and images.",
         version="0.1.0",
     )
     studio.mount("/assets", StaticFiles(directory=ASSET_DIR), name="assets")
@@ -124,11 +124,11 @@ def create_app(models: Mapping[str, TryOnModel] | None = None) -> FastAPI:
         invalid_field = error.errors()[0]
         field = invalid_field["loc"][-1]
         if invalid_field["type"] == "missing" and field in ("person_image", "garment_image"):
-            label = "pessoa" if field == "person_image" else "peça"
-            return error_response(ApiError(400, "missing_image", f"Adiciona a imagem de {label}."))
+            label = "person" if field == "person_image" else "garment"
+            return error_response(ApiError(400, "missing_image", f"Upload the {label} image."))
         if field == "prompt":
-            return error_response(ApiError(400, "invalid_prompt", "Escreve um prompt com até 4 000 caracteres."))
-        return error_response(ApiError(422, "invalid_request", "Revê o formato e os campos do pedido."))
+            return error_response(ApiError(400, "invalid_prompt", "Enter a prompt of up to 4,000 characters."))
+        return error_response(ApiError(422, "invalid_request", "Check the request format and fields."))
 
     @studio.get("/", include_in_schema=False)
     async def index():
@@ -141,8 +141,8 @@ def create_app(models: Mapping[str, TryOnModel] | None = None) -> FastAPI:
     @studio.post("/api/v1/try-ons")
     async def create_try_on(
         response: Response,
-        person_image: Annotated[UploadFile, File(description="Fotografia da pessoa")],
-        garment_image: Annotated[UploadFile, File(description="Fotografia da peça")],
+        person_image: Annotated[UploadFile, File(description="Photo of the person")],
+        garment_image: Annotated[UploadFile, File(description="Photo of the garment")],
         prompt: Annotated[str, Form(max_length=MAX_PROMPT_CHARACTERS)],
         image_size: Annotated[str, Form()] = "1K",
         model: Annotated[str | None, Form(max_length=100)] = None,
@@ -150,20 +150,20 @@ def create_app(models: Mapping[str, TryOnModel] | None = None) -> FastAPI:
     ) -> TryOnResponse:
         started_at = time.perf_counter()
         if not prompt.strip():
-            raise ApiError(400, "invalid_prompt", "Escreve um prompt antes de executar o teste.")
+            raise ApiError(400, "invalid_prompt", "Enter a prompt before running the test.")
         image_size = image_size.upper()
         if image_size not in IMAGE_SIZES:
-            raise ApiError(400, "invalid_image_size", "Escolhe uma resolução de 1K, 2K ou 4K.")
+            raise ApiError(400, "invalid_image_size", "Choose a resolution of 1K, 2K, or 4K.")
 
         model_id = (model or "").strip() or next(iter(registry), None)
         if not validate_only:
             if not registry:
-                raise ApiError(503, "model_not_configured", "O Studio ainda não tem um modelo ligado.")
+                raise ApiError(503, "model_not_configured", "The Studio has no connected model.")
             if model_id not in registry:
-                raise ApiError(400, "unknown_model", "O modelo indicado não está disponível.")
+                raise ApiError(400, "unknown_model", "The requested model is unavailable.")
 
-        person = await read_image_upload(person_image, "pessoa")
-        garment = await read_image_upload(garment_image, "peça")
+        person = await read_image_upload(person_image, "person")
+        garment = await read_image_upload(garment_image, "garment")
         output = None
         if not validate_only:
             try:
@@ -171,7 +171,7 @@ def create_app(models: Mapping[str, TryOnModel] | None = None) -> FastAPI:
                 output = await run_in_threadpool(registry[model_id].generate, inputs)
             except Exception as exc:
                 logger.exception("Try-on adapter failed")
-                raise ApiError(502, "model_error", "O modelo não conseguiu concluir a prova virtual.") from exc
+                raise ApiError(502, "model_error", "The model could not complete the virtual try-on.") from exc
 
         request_id = str(uuid4())
         response.headers["X-Request-ID"] = request_id
@@ -206,7 +206,7 @@ app = create_app()
 def main(argv: list[str] | None = None) -> None:
     import uvicorn
 
-    parser = argparse.ArgumentParser(description="Inicia o Kyanos Virtual Try-On Studio.")
+    parser = argparse.ArgumentParser(description="Start Kyanos Virtual Try-On Studio.")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=7860)
     args = parser.parse_args(argv)
