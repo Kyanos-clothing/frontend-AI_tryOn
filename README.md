@@ -44,7 +44,7 @@ make dev-flux
 
 The install target detects the ROCm runtime when `rocm` is on your PATH and reuses its PyTorch installation in a separate `.venv-flux` environment. To select a different GPU-enabled Python, run `make install-flux FLUX_PYTHON=/path/to/python`.
 
-Open [127.0.0.1:7860](http://127.0.0.1:7860), add both photos, and choose **Generate try-on**. The first generation downloads approximately 16 GB of Diffusers weights from Hugging Face. Subsequent generations reuse the cached weights. Photos and prompts are processed locally. The FLUX adapter supports 1K output, with the longer edge at 1,024 pixels and the aspect ratio based on the person photo.
+Open [127.0.0.1:7860](http://127.0.0.1:7860), add both photos, and choose **Generate try-on**. The first generation downloads approximately 16 GB of Diffusers weights from Hugging Face. Subsequent generations reuse the cached weights. Photos and prompts are processed locally. The FLUX adapter supports 1K output, with the longer edge at 1,024 pixels and the aspect ratio based on the person photo. On ROCm, each reference image is capped at 512 pixels on its longer edge to reduce attention memory.
 
 The Studio passes the person photo followed by the garment photo and the prompt to the [FLUX.2 [klein] 4B pipeline](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B). It uses four inference steps and a fixed seed so prompt experiments can be compared.
 

@@ -35,6 +35,10 @@ class FluxKlein:
 
         scale = 1024 / max(person.size)
         width, height = (max(64, round(side * scale / 16) * 16) for side in person.size)
+        if self._torch.version.hip:
+            # Keep two-reference attention within the memory budget of Radeon GPUs.
+            for reference in (person, garment):
+                reference.thumbnail((512, 512), Image.Resampling.LANCZOS)
         with self._lock, self._torch.inference_mode():
             if self._pipeline is None:
                 pipeline = self._pipeline_class.from_pretrained(
