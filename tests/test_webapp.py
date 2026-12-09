@@ -125,3 +125,25 @@ def test_adapter_receives_the_exact_prompt_and_both_images():
     assert calls[0].person.mime_type == "image/jpeg"
     assert calls[0].garment.mime_type == "image/png"
     assert calls[0].image_size == "4K"
+
+
+def test_model_resolution_limits_apply_only_to_generation():
+    class OneKAdapter:
+        image_sizes = ("1K",)
+
+        def generate(self, inputs):
+            raise AssertionError("This request should not reach the adapter.")
+
+    with TestClient(create_app(models={"example-model": OneKAdapter()})) as client:
+        assert client.get("/api/v1/health").json()["model_image_sizes"] == {
+            "example-model": ["1K"],
+        }
+        data = {"prompt": "Try on", "image_size": "2K"}
+        response = client.post("/api/v1/try-ons", files=uploads(), data=data)
+        assert response.status_code == 400
+        assert response.json()["error"]["code"] == "unsupported_model_image_size"
+
+        response = client.post(
+            "/api/v1/try-ons", files=uploads(), data={**data, "validate_only": True}
+        )
+        assert response.json()["status"] == "validated"

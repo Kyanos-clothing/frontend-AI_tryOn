@@ -49,6 +49,7 @@ const uploadSlots = [...document.querySelectorAll("[data-upload]")].map((element
 
 let maxImageMB = 10;
 let availableModels = [];
+let modelImageSizes = {};
 let running = false;
 
 function showMessage(element, message = "") {
@@ -146,7 +147,19 @@ function updatePrompt() {
   }
 }
 
+function updateImageSizes() {
+  const model = modelInput.value.trim() || availableModels[0];
+  const supported = Object.hasOwn(modelImageSizes, model) ? modelImageSizes[model] : null;
+  for (const option of imageSize.options) {
+    option.disabled = supported ? !supported.includes(option.value) : false;
+  }
+  if (supported && imageSize.selectedOptions[0]?.disabled) {
+    imageSize.value = supported[0];
+  }
+}
+
 promptInput.addEventListener("input", updatePrompt);
+modelInput.addEventListener("input", updateImageSizes);
 for (const button of presetButtons) {
   button.addEventListener("click", () => {
     promptInput.value = presets[button.dataset.preset];
@@ -219,6 +232,7 @@ function renderHistory() {
       promptInput.value = entry.prompt;
       modelInput.value = entry.model;
       imageSize.value = entry.imageSize;
+      updateImageSizes();
       updatePrompt();
       promptInput.focus();
     });
@@ -263,7 +277,13 @@ form.addEventListener("submit", async (event) => {
   viewControls.hidden = false;
   selectView("result");
   setRunning(true);
-  setResult("running", "In progress", validateOnly ? "Validating the test…" : "Generating the try-on…", "The Studio is processing your request.", "flask");
+  setResult(
+    "running",
+    "In progress",
+    validateOnly ? "Validating the test…" : "Generating the try-on…",
+    validateOnly ? "The Studio is checking your inputs." : "The first generation may take longer while the model loads.",
+    "flask",
+  );
   try {
     const response = await fetch("/api/v1/try-ons", { method: "POST", body: payload });
     const data = await response.json().catch(() => null);
@@ -298,6 +318,7 @@ async function loadHealth() {
     if (!response.ok) throw new Error();
     const data = await response.json();
     availableModels = data.models;
+    modelImageSizes = data.model_image_sizes ?? {};
     maxImageMB = data.max_image_mb;
     promptInput.maxLength = data.max_prompt_characters;
     updatePrompt();
@@ -316,6 +337,7 @@ async function loadHealth() {
       status.dataset.state = "local";
       label.textContent = "Local validation";
     }
+    updateImageSizes();
     if (!running) setRunning(false);
   } catch {
     status.dataset.state = "offline";

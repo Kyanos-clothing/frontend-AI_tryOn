@@ -31,11 +31,26 @@ Open [127.0.0.1:7860](http://127.0.0.1:7860). With the virtual environment activ
 2. Write a prompt or choose a preset. Select a resolution and, optionally, enter a model label to distinguish your experiments.
 3. Select **Validate test**. The API checks the inputs and returns the image dimensions and processing time. Use the session history to restore the settings from any of the last ten tests.
 
-The Studio starts in local validation mode. Validation checks the inputs without API keys, models, external calls, or image generation. Previews and history last for the current page session. The Studio does not retain uploads.
+The Studio starts in local validation mode with `make dev`. Validation checks the inputs and does not generate an image. Previews and history last for the current page session. The Studio does not retain uploads.
+
+## Run FLUX.2 [klein] 4B locally
+
+On WSL, set up the managed PyTorch ROCm runtime as described in the classifier repository. With a CUDA or ROCm GPU visible to PyTorch, run:
+
+```sh
+make install-flux
+make dev-flux
+```
+
+The install target detects the ROCm runtime when `rocm` is on your PATH and reuses its PyTorch installation in a separate `.venv-flux` environment. To select a different GPU-enabled Python, run `make install-flux FLUX_PYTHON=/path/to/python`.
+
+Open [127.0.0.1:7860](http://127.0.0.1:7860), add both photos, and choose **Generate try-on**. The first generation downloads approximately 16 GB of Diffusers weights from Hugging Face. Subsequent generations reuse the cached weights. Photos and prompts are processed locally. The FLUX adapter supports 1K output, with the longer edge at 1,024 pixels and the aspect ratio based on the person photo.
+
+The Studio passes the person photo followed by the garment photo and the prompt to the [FLUX.2 [klein] 4B pipeline](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B). It uses four inference steps and a fixed seed so prompt experiments can be compared.
 
 ## API and integration
 
-The interactive API reference is available at [`/docs`](http://127.0.0.1:7860/docs), and the OpenAPI schema is at `/openapi.json`. `GET /api/v1/health` returns the registered models and input limits.
+The interactive API reference is available at [`/docs`](http://127.0.0.1:7860/docs), and the OpenAPI schema is at `/openapi.json`. `GET /api/v1/health` returns the registered models, their supported output sizes, and the input limits.
 
 `POST /api/v1/try-ons` accepts the multipart fields `person_image`, `garment_image`, `prompt`, `image_size`, `model`, and `validate_only`.
 

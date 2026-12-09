@@ -58,6 +58,7 @@ class HealthResponse(BaseModel):
     status: Literal["ok"] = "ok"
     models: list[str]
     image_sizes: tuple[str, ...] = IMAGE_SIZES
+    model_image_sizes: dict[str, tuple[str, ...]]
     max_image_mb: int = MAX_IMAGE_BYTES // (1024 * 1024)
     max_prompt_characters: int = MAX_PROMPT_CHARACTERS
 
@@ -96,6 +97,10 @@ async def read_image_upload(upload: UploadFile, label: str) -> ImageInput:
 def create_app(models: Mapping[str, TryOnModel] | None = None) -> FastAPI:
     """Create the Studio, optionally with a registry of try-on adapters."""
     registry = dict(models or {})
+    model_image_sizes = {
+        model_id: getattr(model, "image_sizes", IMAGE_SIZES)
+        for model_id, model in registry.items()
+    }
     studio = FastAPI(
         title="Kyanos Virtual Try-On Studio",
         description="A local playground for virtual try-on prompts and images.",
@@ -136,7 +141,7 @@ def create_app(models: Mapping[str, TryOnModel] | None = None) -> FastAPI:
 
     @studio.get("/api/v1/health")
     async def health() -> HealthResponse:
-        return HealthResponse(models=list(registry))
+        return HealthResponse(models=list(registry), model_image_sizes=model_image_sizes)
 
     @studio.post("/api/v1/try-ons")
     async def create_try_on(
@@ -161,6 +166,9 @@ def create_app(models: Mapping[str, TryOnModel] | None = None) -> FastAPI:
                 raise ApiError(503, "model_not_configured", "The Studio has no connected model.")
             if model_id not in registry:
                 raise ApiError(400, "unknown_model", "The requested model is unavailable.")
+            if image_size not in model_image_sizes[model_id]:
+                supported = ", ".join(model_image_sizes[model_id])
+                raise ApiError(400, "unsupported_model_image_size", f"This model supports: {supported}.")
 
         person = await read_image_upload(person_image, "person")
         garment = await read_image_upload(garment_image, "garment")
@@ -209,8 +217,18 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Start Kyanos Virtual Try-On Studio.")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=7860)
+    parser.add_argument("--flux", action="store_true", help="Enable local FLUX.2 [klein] 4B inference.")
     args = parser.parse_args(argv)
-    uvicorn.run(app, host=args.host, port=args.port)
+
+    studio = app
+    if args.flux:
+        from .flux import FLUX_MODEL_ID, FluxKlein
+
+        try:
+            studio = create_app({FLUX_MODEL_ID: FluxKlein()})
+        except (ImportError, RuntimeError) as exc:
+            parser.error(f"Could not initialize FLUX: {exc} Run 'make install-flux' with GPU PyTorch.")
+    uvicorn.run(studio, host=args.host, port=args.port)
 
 
 if __name__ == "__main__":
