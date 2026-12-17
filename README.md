@@ -93,7 +93,9 @@ npm.cmd --prefix worker test
 npm.cmd --prefix worker run dev
 ```
 
-With Node.js available in WSL or Linux, use `npm --prefix worker ci` once, then `make test-api` and `make dev-api`. Wrangler starts the API on [127.0.0.1:8787](http://127.0.0.1:8787/api/v1/health). The automated tests simulate Workers AI. Add `-- --local` to the npm dev command to check health and upload validation offline. For image generation, sign in with `npm --prefix worker exec -- wrangler login` and start the regular dev command to use your Cloudflare account's Workers AI binding.
+With Node.js available in WSL or Linux, use `npm --prefix worker ci` once, then `make test-api` and `make dev-api`. Wrangler starts the API on [127.0.0.1:8787](http://127.0.0.1:8787/api/v1/health). The automated tests simulate Workers AI. Add `-- --local` to the npm dev command to check health and upload validation offline. For image generation through the Workers AI binding, sign in with `npm --prefix worker exec -- wrangler login` and start the regular dev command.
+
+If the Studio's `.env` already has `CF_ACCOUNT_ID` and `CF_API_TOKEN`, you can start the local API with `npm --prefix worker run dev:rest` (`npm.cmd` on Windows). This runs the same API Worker locally and uses the Workers AI REST API for generation with the token. To use it from the storefront, run the Worker and the storefront on the same host so Wrangler can resolve the `TRY_ON` service binding.
 
 ```powershell
 curl.exe --fail-with-body http://127.0.0.1:8787/api/v1/try-ons `
