@@ -1,8 +1,10 @@
-"""Inputs and outputs shared by the Studio and future try-on adapters."""
+"""Inputs and outputs shared by the Studio and its try-on adapters."""
 
+import io
 from dataclasses import dataclass
 from typing import Protocol
 
+from PIL import Image, ImageOps
 from pydantic import BaseModel
 
 
@@ -32,7 +34,17 @@ class TryOnOutput(BaseModel):
     images: list[GeneratedImage]
 
 
+class TryOnProviderError(RuntimeError):
+    """A provider error with a message that is safe to show in the Studio."""
+
+
 class TryOnModel(Protocol):
     def generate(self, inputs: TryOnInput) -> TryOnOutput:
         """Return the generated images and any accompanying text."""
         ...
+
+
+def load_rgb(image: ImageInput) -> Image.Image:
+    """Read an upload in its displayed orientation."""
+    with Image.open(io.BytesIO(image.content)) as source:
+        return ImageOps.exif_transpose(source).convert("RGB")

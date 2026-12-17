@@ -4,9 +4,9 @@ import base64
 import io
 from threading import Lock
 
-from PIL import Image, ImageOps
+from PIL import Image
 
-from .try_on import GeneratedImage, TryOnInput, TryOnOutput
+from .try_on import GeneratedImage, TryOnInput, TryOnOutput, load_rgb
 
 FLUX_MODEL_ID = "black-forest-labs/FLUX.2-klein-4B"
 
@@ -15,6 +15,7 @@ class FluxKlein:
     """Reuse a single GPU pipeline across requests."""
 
     image_sizes = ("1K",)
+    label = "FLUX.2 [klein] 4B (Local)"
 
     def __init__(self) -> None:
         import torch
@@ -28,10 +29,8 @@ class FluxKlein:
         self._lock = Lock()
 
     def generate(self, inputs: TryOnInput) -> TryOnOutput:
-        with Image.open(io.BytesIO(inputs.person.content)) as source:
-            person = ImageOps.exif_transpose(source).convert("RGB")
-        with Image.open(io.BytesIO(inputs.garment.content)) as source:
-            garment = ImageOps.exif_transpose(source).convert("RGB")
+        person = load_rgb(inputs.person)
+        garment = load_rgb(inputs.garment)
 
         scale = 1024 / max(person.size)
         width, height = (max(64, round(side * scale / 16) * 16) for side in person.size)

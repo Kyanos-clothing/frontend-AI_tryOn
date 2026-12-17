@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import io
 import logging
+import os
 import time
 from collections.abc import Mapping
 from pathlib import Path
@@ -19,7 +20,7 @@ from PIL import Image, UnidentifiedImageError
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
-from .try_on import ImageInput, TryOnInput, TryOnModel, TryOnOutput
+from .try_on import ImageInput, TryOnInput, TryOnModel, TryOnOutput, TryOnProviderError
 
 ASSET_DIR = Path(__file__).with_name("web_assets")
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
@@ -59,6 +60,8 @@ class HealthResponse(BaseModel):
     models: list[str]
     image_sizes: tuple[str, ...] = IMAGE_SIZES
     model_image_sizes: dict[str, tuple[str, ...]]
+    model_labels: dict[str, str]
+    remote_models: list[str]
     max_image_mb: int = MAX_IMAGE_BYTES // (1024 * 1024)
     max_prompt_characters: int = MAX_PROMPT_CHARACTERS
 
@@ -141,7 +144,12 @@ def create_app(models: Mapping[str, TryOnModel] | None = None) -> FastAPI:
 
     @studio.get("/api/v1/health")
     async def health() -> HealthResponse:
-        return HealthResponse(models=list(registry), model_image_sizes=model_image_sizes)
+        return HealthResponse(
+            models=list(registry),
+            model_image_sizes=model_image_sizes,
+            model_labels={model_id: getattr(model, "label", model_id) for model_id, model in registry.items()},
+            remote_models=[model_id for model_id, model in registry.items() if getattr(model, "is_remote", False)],
+        )
 
     @studio.post("/api/v1/try-ons")
     async def create_try_on(
@@ -177,6 +185,8 @@ def create_app(models: Mapping[str, TryOnModel] | None = None) -> FastAPI:
             try:
                 inputs = TryOnInput(person=person, garment=garment, prompt=prompt, image_size=image_size)
                 output = await run_in_threadpool(registry[model_id].generate, inputs)
+            except TryOnProviderError as exc:
+                raise ApiError(502, "model_error", str(exc)) from exc
             except Exception as exc:
                 logger.exception("Try-on adapter failed")
                 raise ApiError(502, "model_error", "The model could not complete the virtual try-on.") from exc
@@ -218,17 +228,28 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=7860)
     parser.add_argument("--flux", action="store_true", help="Enable local FLUX.2 [klein] 4B inference.")
+    parser.add_argument("--cloudflare", action="store_true", help="Enable FLUX.2 [klein] 4B on Workers AI.")
     args = parser.parse_args(argv)
 
-    studio = app
+    models: dict[str, TryOnModel] = {}
+    if args.cloudflare:
+        from .workers_ai import MODEL_ID, WorkersAIFlux
+
+        try:
+            models[MODEL_ID] = WorkersAIFlux(
+                os.environ.get("CF_ACCOUNT_ID", "").strip(), os.environ.get("CF_API_TOKEN", "").strip()
+            )
+        except ValueError as exc:
+            parser.error(str(exc))
+
     if args.flux:
         from .flux import FLUX_MODEL_ID, FluxKlein
 
         try:
-            studio = create_app({FLUX_MODEL_ID: FluxKlein()})
+            models[FLUX_MODEL_ID] = FluxKlein()
         except (ImportError, RuntimeError) as exc:
             parser.error(f"Could not initialize FLUX: {exc} Run 'make install-flux' with GPU PyTorch.")
-    uvicorn.run(studio, host=args.host, port=args.port)
+    uvicorn.run(create_app(models) if models else app, host=args.host, port=args.port)
 
 
 if __name__ == "__main__":

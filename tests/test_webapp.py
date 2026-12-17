@@ -1,10 +1,13 @@
+import base64
 from io import BytesIO
 
+import httpx
 from fastapi.testclient import TestClient
 from PIL import Image
 
 from kyanos_tryon.try_on import TryOnOutput
 from kyanos_tryon.webapp import MAX_IMAGE_BYTES, create_app
+from kyanos_tryon.workers_ai import MODEL_ID, WorkersAIFlux
 
 
 def image_bytes(image_format="PNG", size=(13, 17)):
@@ -147,3 +150,57 @@ def test_model_resolution_limits_apply_only_to_generation():
             "/api/v1/try-ons", files=uploads(), data={**data, "validate_only": True}
         )
         assert response.json()["status"] == "validated"
+
+
+def test_workers_ai_receives_the_exact_prompt_and_ordered_references(monkeypatch):
+    account_id = "a" * 32
+    prompt = "  Dress image 0 in the shirt from image 1.\n"
+    encoded = base64.b64encode(image_bytes("JPEG")).decode("ascii")
+    files = {
+        "person_image": ("person.jpg", image_bytes("JPEG", (832, 1248)), "image/jpeg"),
+        "garment_image": ("garment.png", image_bytes(size=(650, 650)), "image/png"),
+    }
+
+    def post(url, *, headers, files, data, timeout):
+        assert url == f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{MODEL_ID}"
+        assert headers == {"Authorization": "Bearer test-token"}
+        assert data == {"prompt": prompt, "width": "672", "height": "1024", "seed": "42"}
+        assert list(files) == ["input_image_0", "input_image_1"]
+        assert files["input_image_0"][0] == "person.jpg"
+        assert files["input_image_1"][0] == "garment.jpg"
+        for field, size in [("input_image_0", (320, 480)), ("input_image_1", (480, 480))]:
+            _, reference, media_type = files[field]
+            assert media_type == "image/jpeg"
+            with Image.open(BytesIO(reference)) as image:
+                assert image.format == "JPEG"
+                assert image.size == size
+        return httpx.Response(200, request=httpx.Request("POST", url), json={
+            "success": True, "result": {"image": encoded},
+        })
+
+    monkeypatch.setattr(httpx, "post", post)
+    with TestClient(create_app(models={MODEL_ID: WorkersAIFlux(account_id, "test-token")})) as client:
+        health = client.get("/api/v1/health").json()
+        assert health["remote_models"] == [MODEL_ID]
+        assert health["model_labels"][MODEL_ID] == "FLUX.2 [klein] 4B (Cloudflare)"
+        response = client.post("/api/v1/try-ons", files=files, data={"prompt": prompt, "model": MODEL_ID})
+
+    assert response.status_code == 200
+    result = response.json()
+    assert result["model"] == MODEL_ID
+    assert result["output"]["images"] == [{"mime_type": "image/jpeg", "data_url": f"data:image/jpeg;base64,{encoded}"}]
+
+
+def test_workers_ai_errors_do_not_expose_the_upstream_body(monkeypatch):
+    def post(url, **kwargs):
+        return httpx.Response(401, request=httpx.Request("POST", url), text="upstream error details")
+
+    monkeypatch.setattr(httpx, "post", post)
+    with TestClient(create_app(models={MODEL_ID: WorkersAIFlux("a" * 32, "test-token")})) as client:
+        response = client.post("/api/v1/try-ons", files=uploads(), data={"prompt": "Try on"})
+
+    assert response.status_code == 502
+    assert response.json()["error"] == {
+        "code": "model_error",
+        "message": "Check CF_ACCOUNT_ID and the Workers AI API token.",
+    }

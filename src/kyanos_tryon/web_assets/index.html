@@ -114,7 +114,7 @@
           </section>
 
           <p class="form-error" id="form-error" role="alert" hidden></p>
-          <button type="submit" class="run-button">
+          <button type="submit" class="run-button" disabled>
             <svg class="icon" aria-hidden="true"><use href="#icon-flask" /></svg>
             <span id="run-label">Validate test</span>
           </button>
@@ -132,11 +132,14 @@
               <button type="button" class="prompt-preset" data-preset="minimal" aria-pressed="false">Change clothing only</button>
             </div>
             <div class="settings-grid">
-              <label for="model-input">
-                <span>Model</span>
-                <input id="model-input" name="model" type="text" maxlength="100" placeholder="Optional label" autocomplete="off" list="available-models" />
+              <label for="model-input" id="model-label-field">
+                <span>Model label</span>
+                <input id="model-input" name="model" type="text" maxlength="100" placeholder="Optional label" autocomplete="off" />
               </label>
-              <datalist id="available-models"></datalist>
+              <label for="model-select" id="model-select-field" hidden>
+                <span>Model</span>
+                <select id="model-select"></select>
+              </label>
               <label for="image-size">
                 <span>Resolution</span>
                 <select id="image-size" name="image_size">

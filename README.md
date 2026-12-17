@@ -33,6 +33,30 @@ Open [127.0.0.1:7860](http://127.0.0.1:7860). With the virtual environment activ
 
 The Studio starts in local validation mode with `make dev`. Validation checks the inputs and does not generate an image. Previews and history last for the current page session. The Studio does not retain uploads.
 
+## Test prompts with Cloudflare Workers AI
+
+In WSL, run `make install` to install the Studio dependencies. Then export your Cloudflare credentials and start the playground.
+
+```bash
+read -r -p "Cloudflare Account ID: " CF_ACCOUNT_ID
+read -rs -p "Workers AI API token: " CF_API_TOKEN
+printf '\n'
+export CF_ACCOUNT_ID CF_API_TOKEN
+make dev-cloudflare
+```
+
+If the credentials are already set in the same shell, start with `export CF_ACCOUNT_ID CF_API_TOKEN`. The Studio backend uses the token to call Workers AI and keeps it out of the browser and repository.
+
+Open [127.0.0.1:7860](http://127.0.0.1:7860), add both photos, and select **FLUX.2 [klein] 4B (Cloudflare)** under **Test settings → Model**. Edit the prompt and choose **Generate try-on**. The Studio forwards the prompt as written, with the person photo as image 0 and the garment photo as image 1. It resizes each reference image to at most 480 pixels on its longer edge. The output uses 1K resolution and seed 42. A local GPU is optional for this workflow. [Cloudflare FLUX.2 [klein] 4B documentation](https://developers.cloudflare.com/workers-ai/models/flux-2-klein-4b/)
+
+Use this prompt to repeat the shirt replacement experiment.
+
+```text
+Replace only the shirt on the person in image 0 with the garment from image 1. Preserve the face, hair, pose, trousers, accessories, and background.
+```
+
+To select between the local and Cloudflare models in one session, set up the local runtime and run `make dev-flux CLOUDFLARE=1` with the Cloudflare credentials exported.
+
 ## Run FLUX.2 [klein] 4B locally
 
 On WSL, set up the managed PyTorch ROCm runtime as described in the classifier repository. With a CUDA or ROCm GPU visible to PyTorch, run:
@@ -50,7 +74,7 @@ The Studio passes the person photo followed by the garment photo and the prompt 
 
 ## API and integration
 
-The interactive API reference is available at [`/docs`](http://127.0.0.1:7860/docs), and the OpenAPI schema is at `/openapi.json`. `GET /api/v1/health` returns the registered models, their supported output sizes, and the input limits.
+The interactive API reference is available at [`/docs`](http://127.0.0.1:7860/docs), and the OpenAPI schema is at `/openapi.json`. `GET /api/v1/health` returns the registered models, their labels and supported output sizes, which models run remotely, and the input limits.
 
 `POST /api/v1/try-ons` accepts the multipart fields `person_image`, `garment_image`, `prompt`, `image_size`, `model`, and `validate_only`.
 
@@ -72,8 +96,9 @@ To connect a model, implement the `TryOnModel.generate(TryOnInput) -> TryOnOutpu
 
 - `src/kyanos_tryon/webapp.py` serves the interface and handles API requests.
 - `src/kyanos_tryon/try_on.py` defines the adapter contract and data types.
+- `src/kyanos_tryon/workers_ai.py` connects the Studio to FLUX.2 [klein] 4B on Cloudflare.
 - `src/kyanos_tryon/web_assets/` contains the Studio's HTML, CSS, and JavaScript.
-- `tests/` covers the API in validation mode and with a test adapter.
+- `tests/` covers the API in validation mode and the Workers AI request and response handling.
 
 Use `make test` to run the test suite or `make check` to run Ruff and the tests. In PowerShell, you can run the tests directly.
 

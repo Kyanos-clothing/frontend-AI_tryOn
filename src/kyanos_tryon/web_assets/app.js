@@ -1,6 +1,7 @@
 const form = document.querySelector("#studio-form");
 const promptInput = document.querySelector("#prompt-input");
 const modelInput = document.querySelector("#model-input");
+const modelSelect = document.querySelector("#model-select");
 const imageSize = document.querySelector("#image-size");
 const testSettings = document.querySelector("#test-settings");
 const characterCount = document.querySelector("#character-count");
@@ -20,6 +21,9 @@ const runSummary = document.querySelector("#run-summary");
 const historyList = document.querySelector("#history-list");
 const historyEmpty = document.querySelector("#history-empty");
 const clearHistory = document.querySelector("#clear-history");
+const modelStatus = document.querySelector("#model-status");
+const modelStateLabel = document.querySelector("#model-state-label");
+const privacyLabel = document.querySelector("#privacy-label");
 
 const presets = {
   realistic: "Dress the person in the first image with the garment from the second image. Preserve their identity, pose, and background. Match the original lighting and make the fit and fabric folds look natural.",
@@ -48,8 +52,9 @@ const uploadSlots = [...document.querySelectorAll("[data-upload]")].map((element
 }));
 
 let maxImageMB = 10;
-let availableModels = [];
 let modelImageSizes = {};
+let modelLabels = {};
+let remoteModels = [];
 let running = false;
 
 function showMessage(element, message = "") {
@@ -147,8 +152,8 @@ function updatePrompt() {
   }
 }
 
-function updateImageSizes() {
-  const model = modelInput.value.trim() || availableModels[0];
+function updateModel() {
+  const model = modelSelect.value;
   const supported = Object.hasOwn(modelImageSizes, model) ? modelImageSizes[model] : null;
   for (const option of imageSize.options) {
     option.disabled = supported ? !supported.includes(option.value) : false;
@@ -156,10 +161,16 @@ function updateImageSizes() {
   if (supported && imageSize.selectedOptions[0]?.disabled) {
     imageSize.value = supported[0];
   }
+  const remote = remoteModels.includes(model);
+  modelStatus.dataset.state = model ? "ready" : "local";
+  modelStateLabel.textContent = remote ? "Cloudflare Workers AI" : (model ? "Local model" : "Local validation");
+  privacyLabel.textContent = remote
+    ? "Cloudflare Workers AI processes your photos and prompt."
+    : "The Studio does not retain uploads.";
 }
 
 promptInput.addEventListener("input", updatePrompt);
-modelInput.addEventListener("input", updateImageSizes);
+modelSelect.addEventListener("change", updateModel);
 for (const button of presetButtons) {
   button.addEventListener("click", () => {
     promptInput.value = presets[button.dataset.preset];
@@ -177,7 +188,7 @@ function setRunning(value) {
   running = value;
   for (const control of form.elements) control.disabled = value;
   responseBody.setAttribute("aria-busy", String(value));
-  const hasModels = Boolean(availableModels.length);
+  const hasModels = Boolean(modelSelect.value);
   runLabel.textContent = value
     ? (hasModels ? "Generating…" : "Validating…")
     : (hasModels ? "Generate try-on" : "Validate test");
@@ -230,9 +241,13 @@ function renderHistory() {
     reuse.addEventListener("click", () => {
       if (running) return;
       promptInput.value = entry.prompt;
-      modelInput.value = entry.model;
+      if (modelSelect.options.length) {
+        modelSelect.value = entry.model;
+      } else {
+        modelInput.value = entry.model;
+      }
       imageSize.value = entry.imageSize;
-      updateImageSizes();
+      updateModel();
       updatePrompt();
       promptInput.focus();
     });
@@ -269,9 +284,14 @@ form.addEventListener("submit", async (event) => {
   }
 
   const payload = new FormData(form);
-  const validateOnly = !availableModels.length;
+  const validateOnly = !modelSelect.value;
+  if (!validateOnly) payload.set("model", modelSelect.value);
   payload.set("validate_only", String(validateOnly));
   for (const slot of uploadSlots) payload.set(slot.field, slot.file);
+
+  const waitingMessage = remoteModels.includes(modelSelect.value)
+    ? "Waiting for Cloudflare Workers AI."
+    : "The first generation may take longer while the model loads.";
 
   clearResult();
   viewControls.hidden = false;
@@ -281,7 +301,7 @@ form.addEventListener("submit", async (event) => {
     "running",
     "In progress",
     validateOnly ? "Validating the test…" : "Generating the try-on…",
-    validateOnly ? "The Studio is checking your inputs." : "The first generation may take longer while the model loads.",
+    validateOnly ? "The Studio is checking your inputs." : waitingMessage,
     "flask",
   );
   try {
@@ -294,7 +314,7 @@ form.addEventListener("submit", async (event) => {
     history.unshift({
       prompt: String(payload.get("prompt")),
       model: data.model || "",
-      modelLabel: data.model || "No model",
+      modelLabel: Object.hasOwn(modelLabels, data.model) ? modelLabels[data.model] : (data.model || "No model"),
       imageSize: data.image_size,
       time: new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }),
       status: data.status === "validated" ? "Validated" : "Completed",
@@ -311,37 +331,28 @@ form.addEventListener("submit", async (event) => {
 });
 
 async function loadHealth() {
-  const status = document.querySelector("#model-status");
-  const label = document.querySelector("#model-state-label");
   try {
     const response = await fetch("/api/v1/health");
     if (!response.ok) throw new Error();
     const data = await response.json();
-    availableModels = data.models;
     modelImageSizes = data.model_image_sizes ?? {};
+    modelLabels = data.model_labels ?? {};
+    remoteModels = data.remote_models ?? [];
     maxImageMB = data.max_image_mb;
     promptInput.maxLength = data.max_prompt_characters;
     updatePrompt();
-    const datalist = document.querySelector("#available-models");
-    for (const model of availableModels) {
-      const option = document.createElement("option");
-      option.value = model;
-      datalist.append(option);
+    for (const model of data.models) {
+      const label = Object.hasOwn(modelLabels, model) ? modelLabels[model] : model;
+      modelSelect.add(new Option(label, model));
     }
-    if (availableModels.length) {
-      status.dataset.state = "ready";
-      label.textContent = "Model available";
-      modelInput.placeholder = availableModels[0];
-      document.querySelector("#privacy-label").textContent = "The Studio does not retain uploads.";
-    } else {
-      status.dataset.state = "local";
-      label.textContent = "Local validation";
-    }
-    updateImageSizes();
-    if (!running) setRunning(false);
+    document.querySelector("#model-label-field").hidden = Boolean(modelSelect.options.length);
+    document.querySelector("#model-select-field").hidden = !modelSelect.options.length;
+    updateModel();
   } catch {
-    status.dataset.state = "offline";
-    label.textContent = "Server unavailable";
+    modelStatus.dataset.state = "offline";
+    modelStateLabel.textContent = "Server unavailable";
+  } finally {
+    if (!running) setRunning(false);
   }
 }
 
