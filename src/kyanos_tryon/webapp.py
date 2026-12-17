@@ -4,22 +4,32 @@ from __future__ import annotations
 
 import argparse
 import io
+import json
 import logging
 import os
+import shutil
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from functools import partial
 from pathlib import Path
 from typing import Annotated, Literal
 from uuid import uuid4
 
-from fastapi import FastAPI, File, Form, Response, UploadFile
+from fastapi import FastAPI, File, Form, Request, Response, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, UnidentifiedImageError
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
+from .prompt_pr import (
+    PROMPT_FILE,
+    REPOSITORY,
+    PromptAlreadyCurrent,
+    PromptPullRequestError,
+    open_prompt_pull_request,
+)
 from .try_on import ImageInput, TryOnInput, TryOnModel, TryOnOutput, TryOnProviderError
 
 ASSET_DIR = Path(__file__).with_name("web_assets")
@@ -28,6 +38,7 @@ MAX_IMAGE_PIXELS = 32_000_000
 MAX_PROMPT_CHARACTERS = 4_000
 IMAGE_FORMATS = {"image/jpeg": "JPEG", "image/png": "PNG", "image/webp": "WEBP"}
 IMAGE_SIZES = ("1K", "2K", "4K")
+LOOPBACK_HOSTS = {"localhost", "127.0.0.1", "::1"}
 logger = logging.getLogger(__name__)
 
 
@@ -55,6 +66,11 @@ class TryOnResponse(BaseModel):
     output: TryOnOutput | None = None
 
 
+class UnavailableModel(BaseModel):
+    label: str
+    reason: str
+
+
 class HealthResponse(BaseModel):
     status: Literal["ok"] = "ok"
     models: list[str]
@@ -62,8 +78,20 @@ class HealthResponse(BaseModel):
     model_image_sizes: dict[str, tuple[str, ...]]
     model_labels: dict[str, str]
     remote_models: list[str]
+    unavailable_models: dict[str, UnavailableModel]
+    default_prompt: str
+    prompt_pr_enabled: bool
     max_image_mb: int = MAX_IMAGE_BYTES // (1024 * 1024)
     max_prompt_characters: int = MAX_PROMPT_CHARACTERS
+
+
+class PromptPullRequestInput(BaseModel):
+    prompt: str = Field(max_length=MAX_PROMPT_CHARACTERS)
+
+
+class PromptPullRequestResponse(BaseModel):
+    number: int
+    url: str
 
 
 def decode_image(content: bytes, mime_type: str, label: str) -> ImageInput:
@@ -97,9 +125,15 @@ async def read_image_upload(upload: UploadFile, label: str) -> ImageInput:
     return await run_in_threadpool(decode_image, content, mime_type, label)
 
 
-def create_app(models: Mapping[str, TryOnModel] | None = None) -> FastAPI:
+def create_app(
+    models: Mapping[str, TryOnModel] | None = None,
+    *,
+    unavailable_models: Mapping[str, UnavailableModel] | None = None,
+    propose_prompt: Callable[[str], int] | None = None,
+) -> FastAPI:
     """Create the Studio, optionally with a registry of try-on adapters."""
     registry = dict(models or {})
+    default_prompt = json.loads(PROMPT_FILE.read_text(encoding="utf-8"))["prompt"]
     model_image_sizes = {
         model_id: getattr(model, "image_sizes", IMAGE_SIZES)
         for model_id, model in registry.items()
@@ -149,19 +183,48 @@ def create_app(models: Mapping[str, TryOnModel] | None = None) -> FastAPI:
             model_image_sizes=model_image_sizes,
             model_labels={model_id: getattr(model, "label", model_id) for model_id, model in registry.items()},
             remote_models=[model_id for model_id, model in registry.items() if getattr(model, "is_remote", False)],
+            unavailable_models=dict(unavailable_models or {}),
+            default_prompt=default_prompt,
+            prompt_pr_enabled=propose_prompt is not None,
         )
+
+    @studio.post("/api/v1/prompt/pull-requests", include_in_schema=False)
+    async def create_prompt_pull_request(request: Request, payload: PromptPullRequestInput) -> PromptPullRequestResponse:
+        origin = f"{request.url.scheme}://{request.url.netloc}"
+        if (
+            request.url.hostname not in LOOPBACK_HOSTS
+            or request.client is None
+            or request.client.host not in LOOPBACK_HOSTS
+            or request.headers.get("origin") != origin
+        ):
+            raise ApiError(403, "prompt_pr_forbidden", "Open the Studio on localhost to create a prompt PR.")
+        if propose_prompt is None:
+            raise ApiError(503, "prompt_pr_unavailable", "Install GitHub CLI and restart the local Studio.")
+        if not payload.prompt.strip():
+            raise ApiError(400, "invalid_prompt", "Enter a prompt before opening a PR.")
+
+        try:
+            number = await run_in_threadpool(propose_prompt, payload.prompt)
+        except PromptAlreadyCurrent as exc:
+            raise ApiError(409, "prompt_unchanged", "This prompt is already on main.") from exc
+        except PromptPullRequestError as exc:
+            raise ApiError(502, "prompt_pr_failed", str(exc)) from exc
+        return PromptPullRequestResponse(number=number, url=f"https://github.com/{REPOSITORY}/pull/{number}")
 
     @studio.post("/api/v1/try-ons")
     async def create_try_on(
+        request: Request,
         response: Response,
         person_image: Annotated[UploadFile, File(description="Photo of the person")],
         garment_image: Annotated[UploadFile, File(description="Photo of the garment")],
-        prompt: Annotated[str, Form(max_length=MAX_PROMPT_CHARACTERS)],
+        prompt: Annotated[str | None, Form(max_length=MAX_PROMPT_CHARACTERS)] = None,
         image_size: Annotated[str, Form()] = "1K",
         model: Annotated[str | None, Form(max_length=100)] = None,
         validate_only: Annotated[bool, Form()] = False,
     ) -> TryOnResponse:
         started_at = time.perf_counter()
+        if prompt is None:
+            prompt = "" if "prompt" in await request.form() else default_prompt
         if not prompt.strip():
             raise ApiError(400, "invalid_prompt", "Enter a prompt before running the test.")
         image_size = image_size.upper()
@@ -227,29 +290,48 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Start Kyanos Virtual Try-On Studio.")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=7860)
+    parser.add_argument("--auto", action="store_true", help="Enable the available Cloudflare and local GPU models.")
     parser.add_argument("--flux", action="store_true", help="Enable local FLUX.2 [klein] 4B inference.")
     parser.add_argument("--cloudflare", action="store_true", help="Enable FLUX.2 [klein] 4B on Workers AI.")
     args = parser.parse_args(argv)
 
     models: dict[str, TryOnModel] = {}
-    if args.cloudflare:
+    unavailable: dict[str, UnavailableModel] = {}
+    if args.cloudflare or args.auto:
+        from dotenv import dotenv_values
+
         from .workers_ai import MODEL_ID, WorkersAIFlux
 
+        setup = "Set CF_ACCOUNT_ID and CF_API_TOKEN in the project's .env file."
         try:
+            config = dotenv_values(Path.cwd() / ".env", encoding="utf-8-sig", interpolate=False)
             models[MODEL_ID] = WorkersAIFlux(
-                os.environ.get("CF_ACCOUNT_ID", "").strip(), os.environ.get("CF_API_TOKEN", "").strip()
+                (os.environ.get("CF_ACCOUNT_ID") or config.get("CF_ACCOUNT_ID") or "").strip(),
+                (os.environ.get("CF_API_TOKEN") or config.get("CF_API_TOKEN") or "").strip(),
             )
-        except ValueError as exc:
-            parser.error(str(exc))
+        except (ValueError, OSError):
+            if args.cloudflare:
+                parser.error(setup)
+            unavailable[MODEL_ID] = UnavailableModel(label=WorkersAIFlux.label, reason=setup)
 
-    if args.flux:
+    if args.flux or args.auto:
         from .flux import FLUX_MODEL_ID, FluxKlein
 
         try:
             models[FLUX_MODEL_ID] = FluxKlein()
-        except (ImportError, RuntimeError) as exc:
-            parser.error(f"Could not initialize FLUX: {exc} Run 'make install-flux' with GPU PyTorch.")
-    uvicorn.run(create_app(models) if models else app, host=args.host, port=args.port)
+        except (ImportError, OSError, RuntimeError) as exc:
+            setup = "Run 'make install-flux' and start the Studio where PyTorch can access your GPU."
+            if args.flux:
+                parser.error(f"Could not initialize FLUX: {exc} {setup}")
+            unavailable[FLUX_MODEL_ID] = UnavailableModel(label=FluxKlein.label, reason=setup)
+        else:
+            if args.flux and not args.cloudflare:
+                models = {FLUX_MODEL_ID: models[FLUX_MODEL_ID], **models}
+
+    github_cli = shutil.which("gh") if args.host in LOOPBACK_HOSTS else None
+    propose_prompt = partial(open_prompt_pull_request, github_cli) if github_cli else None
+    studio = create_app(models, unavailable_models=unavailable, propose_prompt=propose_prompt)
+    uvicorn.run(studio, host=args.host, port=args.port)
 
 
 if __name__ == "__main__":

@@ -2,11 +2,15 @@ import base64
 from io import BytesIO
 
 import httpx
+import pytest
+import uvicorn
 from fastapi.testclient import TestClient
 from PIL import Image
 
+from kyanos_tryon.flux import FLUX_MODEL_ID, FluxKlein
+from kyanos_tryon.prompt_pr import REPOSITORY
 from kyanos_tryon.try_on import TryOnOutput
-from kyanos_tryon.webapp import MAX_IMAGE_BYTES, create_app
+from kyanos_tryon.webapp import MAX_IMAGE_BYTES, create_app, main
 from kyanos_tryon.workers_ai import MODEL_ID, WorkersAIFlux
 
 
@@ -152,6 +156,45 @@ def test_model_resolution_limits_apply_only_to_generation():
         assert response.json()["status"] == "validated"
 
 
+def test_omitting_the_prompt_uses_the_versioned_default():
+    class TestAdapter:
+        def generate(self, inputs):
+            return TryOnOutput(text=inputs.prompt, images=[])
+
+    with TestClient(create_app(models={"example-model": TestAdapter()})) as client:
+        default = client.get("/api/v1/health").json()["default_prompt"]
+        response = client.post("/api/v1/try-ons", files=uploads())
+        assert response.status_code == 200
+        assert response.json()["output"]["text"] == default
+        response = client.post("/api/v1/try-ons", files=uploads(), data={"prompt": ""})
+        assert response.status_code == 400
+
+
+def test_prompt_pr_is_limited_to_the_local_studio_and_keeps_the_exact_prompt():
+    submitted = []
+
+    def propose(prompt):
+        submitted.append(prompt)
+        return 42
+
+    url = "http://127.0.0.1:7860"
+    path = "/api/v1/prompt/pull-requests"
+    prompt = "  Keep the original shoes.\n"
+    with TestClient(create_app(propose_prompt=propose), base_url=url, client=("127.0.0.1", 12345)) as client:
+        assert client.get("/api/v1/health").json()["prompt_pr_enabled"]
+        for headers in [{}, {"origin": "https://example.com"}, {"origin": url, "host": "example.com"}]:
+            response = client.post(path, headers=headers, json={"prompt": prompt})
+            assert response.status_code == 403
+        response = client.post(path, headers={"origin": url}, json={"prompt": " "})
+        assert response.status_code == 400
+        assert not submitted
+        response = client.post(path, headers={"origin": url}, json={"prompt": prompt})
+
+    assert response.status_code == 200
+    assert response.json() == {"number": 42, "url": f"https://github.com/{REPOSITORY}/pull/42"}
+    assert submitted == [prompt]
+
+
 def test_workers_ai_receives_the_exact_prompt_and_ordered_references(monkeypatch):
     account_id = "a" * 32
     prompt = "  Dress image 0 in the shirt from image 1.\n"
@@ -204,3 +247,38 @@ def test_workers_ai_errors_do_not_expose_the_upstream_body(monkeypatch):
         "code": "model_error",
         "message": "Check CF_ACCOUNT_ID and the Workers AI API token.",
     }
+
+
+@pytest.mark.parametrize("has_cloudflare, has_gpu", [(True, True), (True, False), (False, True), (False, False)])
+def test_auto_start_loads_env_file_and_detects_models(monkeypatch, tmp_path, has_cloudflare, has_gpu):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("CF_ACCOUNT_ID", raising=False)
+    monkeypatch.delenv("CF_API_TOKEN", raising=False)
+    if has_cloudflare:
+        (tmp_path / ".env").write_text(f"CF_ACCOUNT_ID={'a' * 32}\nCF_API_TOKEN=file-token\n", encoding="utf-8-sig")
+        monkeypatch.setenv("CF_ACCOUNT_ID", "b" * 32)
+
+    def init_gpu(self):
+        if not has_gpu:
+            raise RuntimeError("GPU not available")
+
+    cloud_init = WorkersAIFlux.__init__
+
+    def init_cloudflare(self, account_id, token):
+        if has_cloudflare:
+            assert account_id == "b" * 32
+            assert token == "file-token"
+        cloud_init(self, account_id, token)
+
+    def check_health(studio, **kwargs):
+        with TestClient(studio) as client:
+            health = client.get("/api/v1/health").json()
+        providers = {MODEL_ID: has_cloudflare, FLUX_MODEL_ID: has_gpu}
+        assert health["models"] == [model for model, available in providers.items() if available]
+        assert set(health["unavailable_models"]) == {model for model, available in providers.items() if not available}
+        assert "file-token" not in str(health)
+
+    monkeypatch.setattr(FluxKlein, "__init__", init_gpu)
+    monkeypatch.setattr(WorkersAIFlux, "__init__", init_cloudflare)
+    monkeypatch.setattr(uvicorn, "run", check_health)
+    main(["--auto"])

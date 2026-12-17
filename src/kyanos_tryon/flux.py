@@ -15,7 +15,7 @@ class FluxKlein:
     """Reuse a single GPU pipeline across requests."""
 
     image_sizes = ("1K",)
-    label = "FLUX.2 [klein] 4B (Local)"
+    label = "FLUX.2 [klein] 4B (Local GPU)"
 
     def __init__(self) -> None:
         import torch

@@ -114,10 +114,18 @@
           </section>
 
           <p class="form-error" id="form-error" role="alert" hidden></p>
-          <button type="submit" class="run-button" disabled>
-            <svg class="icon" aria-hidden="true"><use href="#icon-flask" /></svg>
-            <span id="run-label">Validate test</span>
-          </button>
+          <div class="try-on-actions">
+            <button type="submit" class="run-button" disabled>
+              <svg class="icon" aria-hidden="true"><use href="#icon-flask" /></svg>
+              <span id="run-label">Validate test</span>
+            </button>
+            <button type="button" class="deploy-button" id="deploy-prompt" aria-describedby="deploy-hint" disabled>Deploy prompt</button>
+          </div>
+          <div class="deploy-feedback">
+            <p class="slot-hint" id="deploy-hint">Opens a GitHub pull request for the current prompt.</p>
+            <p class="slot-hint" id="deploy-status" role="status" hidden></p>
+            <a class="text-button" id="deploy-link" target="_blank" rel="noopener" hidden></a>
+          </div>
 
           <details class="test-settings" id="test-settings">
             <summary>Test settings</summary>
@@ -127,7 +135,7 @@
             </div>
             <textarea id="prompt-input" name="prompt" maxlength="4000" rows="4" required placeholder="Describe the result you want." aria-describedby="character-count"></textarea>
             <div class="presets" role="group" aria-label="Prompt presets">
-              <button type="button" class="prompt-preset" data-preset="realistic" aria-pressed="true">Photorealistic</button>
+              <button type="button" class="prompt-preset" data-preset="default" aria-pressed="false">Default prompt</button>
               <button type="button" class="prompt-preset" data-preset="detail" aria-pressed="false">Garment details</button>
               <button type="button" class="prompt-preset" data-preset="minimal" aria-pressed="false">Change clothing only</button>
             </div>
@@ -138,7 +146,7 @@
               </label>
               <label for="model-select" id="model-select-field" hidden>
                 <span>Model</span>
-                <select id="model-select"></select>
+                <select id="model-select" aria-describedby="model-availability"></select>
               </label>
               <label for="image-size">
                 <span>Resolution</span>
@@ -149,6 +157,7 @@
                 </select>
               </label>
             </div>
+            <p class="slot-hint" id="model-availability" hidden></p>
             <div class="section-heading history-heading">
               <h3>Session history</h3>
               <button type="button" class="text-button" id="clear-history" hidden>Clear history</button>

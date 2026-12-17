@@ -24,9 +24,13 @@ const clearHistory = document.querySelector("#clear-history");
 const modelStatus = document.querySelector("#model-status");
 const modelStateLabel = document.querySelector("#model-state-label");
 const privacyLabel = document.querySelector("#privacy-label");
+const deployPrompt = document.querySelector("#deploy-prompt");
+const deployHint = document.querySelector("#deploy-hint");
+const deployStatus = document.querySelector("#deploy-status");
+const deployLink = document.querySelector("#deploy-link");
 
 const presets = {
-  realistic: "Dress the person in the first image with the garment from the second image. Preserve their identity, pose, and background. Match the original lighting and make the fit and fabric folds look natural.",
+  default: "",
   detail: "Put the garment from the second image on the person in the first image. Match the garment’s color, cut, texture, seams, patterns, and logos. Preserve the person’s identity, pose, and the original scene.",
   minimal: "Replace only the corresponding garment on the person with the piece from the second image. Keep the face, body shape, pose, background, accessories, and other clothing unchanged.",
 };
@@ -56,6 +60,8 @@ let modelImageSizes = {};
 let modelLabels = {};
 let remoteModels = [];
 let running = false;
+let publishing = false;
+let canPublish = false;
 
 function showMessage(element, message = "") {
   element.textContent = message;
@@ -150,6 +156,11 @@ function updatePrompt() {
   for (const button of presetButtons) {
     button.setAttribute("aria-pressed", String(promptInput.value === presets[button.dataset.preset]));
   }
+  updateDeployButton();
+}
+
+function updateDeployButton() {
+  deployPrompt.disabled = !canPublish || running || publishing || !promptInput.value.trim();
 }
 
 function updateModel() {
@@ -163,7 +174,7 @@ function updateModel() {
   }
   const remote = remoteModels.includes(model);
   modelStatus.dataset.state = model ? "ready" : "local";
-  modelStateLabel.textContent = remote ? "Cloudflare Workers AI" : (model ? "Local model" : "Local validation");
+  modelStateLabel.textContent = remote ? "Cloudflare Workers AI" : (model ? "Local GPU" : "Local validation");
   privacyLabel.textContent = remote
     ? "Cloudflare Workers AI processes your photos and prompt."
     : "The Studio does not retain uploads.";
@@ -178,7 +189,6 @@ for (const button of presetButtons) {
     promptInput.focus();
   });
 }
-promptInput.value = presets.realistic;
 updatePrompt();
 
 showResult.addEventListener("click", () => selectView("result"));
@@ -192,6 +202,7 @@ function setRunning(value) {
   runLabel.textContent = value
     ? (hasModels ? "Generating…" : "Validating…")
     : (hasModels ? "Generate try-on" : "Validate test");
+  updateDeployButton();
 }
 
 function renderOutput(data) {
@@ -262,6 +273,35 @@ function renderHistory() {
 clearHistory.addEventListener("click", () => {
   history.length = 0;
   renderHistory();
+});
+
+deployPrompt.addEventListener("click", async () => {
+  if (deployPrompt.disabled) return;
+  publishing = true;
+  updateDeployButton();
+  deployLink.hidden = true;
+  showMessage(deployStatus, "Opening the prompt pull request…");
+  try {
+    const response = await fetch("/api/v1/prompt/pull-requests", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt: promptInput.value }),
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok || !data) {
+      throw new Error(data?.error?.message || "Could not open the prompt pull request.");
+    }
+    deployLink.href = data.url;
+    deployLink.textContent = "View pull request #" + data.number;
+    deployLink.hidden = false;
+    showMessage(deployStatus, "Pull request ready for review.");
+  } catch (error) {
+    const message = error instanceof TypeError ? "Could not reach the local server." : error.message;
+    showMessage(deployStatus, message);
+  } finally {
+    publishing = false;
+    updateDeployButton();
+  }
 });
 
 form.addEventListener("submit", async (event) => {
@@ -340,11 +380,25 @@ async function loadHealth() {
     remoteModels = data.remote_models ?? [];
     maxImageMB = data.max_image_mb;
     promptInput.maxLength = data.max_prompt_characters;
+    presets.default = data.default_prompt;
+    if (!promptInput.value) promptInput.value = presets.default;
+    canPublish = data.prompt_pr_enabled;
+    if (!canPublish) deployHint.textContent = "Start the Studio on localhost with GitHub CLI installed to open a PR.";
     updatePrompt();
     for (const model of data.models) {
       const label = Object.hasOwn(modelLabels, model) ? modelLabels[model] : model;
       modelSelect.add(new Option(label, model));
     }
+    const unavailable = Object.entries(data.unavailable_models ?? {});
+    if (!data.models.length && unavailable.length) {
+      modelSelect.add(new Option("Validation only", ""));
+    }
+    for (const [model, { label }] of unavailable) {
+      const option = new Option(label + " (unavailable)", model);
+      option.disabled = true;
+      modelSelect.add(option);
+    }
+    showMessage(document.querySelector("#model-availability"), unavailable.map(([, { reason }]) => reason).join(" "));
     document.querySelector("#model-label-field").hidden = Boolean(modelSelect.options.length);
     document.querySelector("#model-select-field").hidden = !modelSelect.options.length;
     updateModel();

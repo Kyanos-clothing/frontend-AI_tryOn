@@ -109,14 +109,20 @@ h3 { font-size: .875rem; }
 .remove-image .icon { width: .9375rem; height: .9375rem; }
 .upload-error, .form-error { margin: 7px 0 0; color: var(--error); font-size: .875rem; overflow-wrap: anywhere; }
 
-.run-button {
+.try-on-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 20px;
+}
+.run-button, .deploy-button {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
   width: 100%;
   min-height: 48px;
-  margin-top: 20px;
+  padding: 8px;
   border: 1px solid #000;
   background: #000;
   color: var(--surface);
@@ -126,8 +132,11 @@ h3 { font-size: .875rem; }
   text-transform: uppercase;
 }
 .run-button:hover:not(:disabled) { background: #333; }
-.run-button:disabled { opacity: .7; }
+.deploy-button { border-color: var(--accent); background: var(--accent); }
+.deploy-button:hover:not(:disabled) { border-color: #185454; background: #185454; }
+.run-button:disabled, .deploy-button:disabled { opacity: .7; }
 .run-button .icon { width: 1rem; height: 1rem; }
+.deploy-feedback .slot-hint { margin: 6px 0 0; }
 .workspace-footnotes {
   display: flex;
   justify-content: space-between;
@@ -228,4 +237,8 @@ textarea { display: block; min-height: 100px; resize: vertical; font-size: .9375
   .garment-panel .dropzone-empty strong { font-size: .75rem; }
   .garment-panel .upload-icon { width: 31px; height: 31px; }
   .photo-panel .dropzone, .response-body { min-height: 230px; }
+}
+
+@media (max-width: 380px) {
+  .try-on-actions { grid-template-columns: minmax(0, 1fr); }
 }
