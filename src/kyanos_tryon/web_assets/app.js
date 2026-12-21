@@ -36,6 +36,8 @@ const productResult = document.querySelector("#product-import-result");
 const productJson = document.querySelector("#product-json");
 const referenceSettings = document.querySelector("#reference-settings");
 const referenceCount = document.querySelector("#reference-count");
+const referenceOrder = document.querySelector("#reference-order");
+const combineGarmentViews = document.querySelector("#combine-garment-views");
 const referenceFiles = document.querySelector("#reference-files");
 const referenceError = document.querySelector("#reference-error");
 const referenceGallery = document.querySelector("#reference-gallery");
@@ -178,12 +180,18 @@ for (const slot of uploadSlots) {
 function updateReferenceSelection() {
   const selected = garmentReferences.filter((entry) => entry.selected).length;
   referenceCount.textContent = `(${selected}/${maxExtraReferences} selected)`;
+  referenceOrder.textContent = combineGarmentViews.checked
+    ? "Image 0 is the photo to edit. Image 1 contains the main garment and any selected angles."
+    : "Image 0 is the photo to edit. Image 1 is the main garment. Extra photos are images 2 and 3 in the order shown.";
+  const label = combineGarmentViews.checked ? "Angle" : "Image";
   let number = 2;
   for (const entry of garmentReferences) {
     entry.checkbox.disabled = running || (!entry.selected && selected >= maxExtraReferences);
-    entry.caption.textContent = entry.selected ? `Image ${number++}` : "Use photo";
+    entry.caption.textContent = entry.selected ? `${label} ${number++}` : "Use photo";
   }
 }
+
+combineGarmentViews.addEventListener("change", updateReferenceSelection);
 
 function renderReferences() {
   referenceGallery.replaceChildren();
@@ -515,6 +523,7 @@ form.addEventListener("submit", async (event) => {
 
   const payload = new FormData(form);
   const selectedReferences = garmentReferences.filter((image) => image.selected);
+  payload.set("combine_garment_views", String(combineGarmentViews.checked));
   const validateOnly = !modelSelect.value;
   if (!validateOnly) payload.set("model", modelSelect.value);
   payload.set("validate_only", String(validateOnly));

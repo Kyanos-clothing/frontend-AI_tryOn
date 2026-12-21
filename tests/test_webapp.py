@@ -14,9 +14,9 @@ from kyanos_tryon.webapp import MAX_IMAGE_BYTES, create_app, main
 from kyanos_tryon.workers_ai import MODEL_ID, WorkersAIFlux
 
 
-def image_bytes(image_format="PNG", size=(13, 17)):
+def image_bytes(image_format="PNG", size=(13, 17), color="#006f5a"):
     buffer = BytesIO()
-    Image.new("RGB", size, "#006f5a").save(buffer, format=image_format)
+    Image.new("RGB", size, color).save(buffer, format=image_format)
     return buffer.getvalue()
 
 
@@ -257,6 +257,34 @@ def test_workers_ai_errors_do_not_expose_the_upstream_body(monkeypatch):
         "code": "model_error",
         "message": "Check CF_ACCOUNT_ID and the Workers AI API token.",
     }
+
+
+def test_combines_garment_views_without_changing_the_person_reference():
+    received = []
+
+    class TestAdapter:
+        def generate(self, inputs):
+            received.append(inputs)
+            return TryOnOutput(images=[])
+
+    files = uploads()
+    files["garment_image"] = ("front.png", image_bytes(color="#ff0000"), "image/png")
+    files["garment_references"] = ("side.png", image_bytes(color="#0000ff"), "image/png")
+    with TestClient(create_app(models={"example": TestAdapter()})) as client:
+        result = client.post(
+            "/api/v1/try-ons", files=files, data={"prompt": "Edit image 0.", "combine_garment_views": True}
+        )
+
+    assert result.status_code == 200
+    assert result.json()["inputs"]["garment_reference_1"]["filename"] == "side.png"
+    inputs = received[0]
+    assert inputs.prompt == "Edit image 0."
+    assert len(inputs.references) == 2
+    assert inputs.person.content == files["person_image"][1]
+    with Image.open(BytesIO(inputs.garment.content)) as sheet:
+        assert sheet.size == (480, 480)
+        assert sheet.getpixel((160, 240)) == (255, 0, 0)
+        assert sheet.getpixel((400, 240)) == (0, 0, 255)
 
 
 @pytest.mark.parametrize("has_cloudflare, has_gpu", [(True, True), (True, False), (False, True), (False, False)])

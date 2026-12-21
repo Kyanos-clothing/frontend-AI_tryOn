@@ -55,3 +55,28 @@ def load_rgb(image: ImageInput) -> Image.Image:
     """Read an upload in its displayed orientation."""
     with Image.open(io.BytesIO(image.content)) as source:
         return ImageOps.exif_transpose(source).convert("RGB")
+
+
+def garment_reference_sheet(garment: ImageInput, extras: list[ImageInput]) -> ImageInput:
+    """Keep the main garment prominent while showing all selected angles in one image."""
+    if not extras:
+        return garment
+
+    edge = 480
+    primary_width = 332
+    gap = 4
+    sheet = Image.new("RGB", (edge, edge), "#f5f5f5")
+
+    def place(source: ImageInput, left: int, top: int, width: int, height: int) -> None:
+        fitted = ImageOps.contain(load_rgb(source), (width, height), Image.Resampling.LANCZOS)
+        sheet.paste(fitted, (left + (width - fitted.width) // 2, top + (height - fitted.height) // 2))
+
+    place(garment, 0, 0, primary_width, edge)
+    side_width = edge - primary_width - gap
+    side_height = (edge - gap * (len(extras) - 1)) // len(extras)
+    for index, image in enumerate(extras):
+        place(image, primary_width + gap, index * (side_height + gap), side_width, side_height)
+
+    output = io.BytesIO()
+    sheet.save(output, format="PNG")
+    return ImageInput(output.getvalue(), "image/png", edge, edge)

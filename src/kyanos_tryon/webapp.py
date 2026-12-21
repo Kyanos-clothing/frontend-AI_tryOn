@@ -43,6 +43,7 @@ from .try_on import (
     TryOnModel,
     TryOnOutput,
     TryOnProviderError,
+    garment_reference_sheet,
 )
 
 ASSET_DIR = Path(__file__).with_name("web_assets")
@@ -253,6 +254,7 @@ def create_app(
         model: Annotated[str | None, Form(max_length=100)] = None,
         validate_only: Annotated[bool, Form()] = False,
         garment_references: Annotated[list[UploadFile] | None, File()] = None,
+        combine_garment_views: Annotated[bool, Form()] = False,
     ) -> TryOnResponse:
         started_at = time.perf_counter()
         if prompt is None:
@@ -282,7 +284,11 @@ def create_app(
         output = None
         if not validate_only:
             try:
-                inputs = TryOnInput(person, garment, prompt, image_size, tuple(extra_images))
+                if combine_garment_views and extra_images:
+                    model_garment = await run_in_threadpool(garment_reference_sheet, garment, extra_images)
+                    inputs = TryOnInput(person, model_garment, prompt, image_size)
+                else:
+                    inputs = TryOnInput(person, garment, prompt, image_size, tuple(extra_images))
                 output = await run_in_threadpool(registry[model_id].generate, inputs)
             except TryOnProviderError as exc:
                 raise ApiError(502, "model_error", str(exc)) from exc

@@ -131,7 +131,11 @@
 
           <details class="test-settings" id="reference-settings">
             <summary>Garment references <span class="reference-count" id="reference-count"></span></summary>
-            <p class="slot-hint">Image 0 is the photo to edit. Image 1 is the main garment reference. Extra garment photos are optional and follow in the order shown.</p>
+            <p class="slot-hint" id="reference-order">Image 0 is the photo to edit. Image 1 contains the main garment and any selected angles.</p>
+            <label class="reference-choice" for="combine-garment-views">
+              <input id="combine-garment-views" type="checkbox" aria-describedby="reference-order" checked />
+              Combine garment angles into one image
+            </label>
             <label for="reference-files">Add reference photos</label>
             <input id="reference-files" type="file" accept="image/jpeg,image/png,image/webp" multiple />
             <p class="upload-error" id="reference-error" role="alert" hidden></p>

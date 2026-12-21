@@ -140,6 +140,7 @@ h3 { font-size: .875rem; }
 .product-import-trigger { margin-top: 16px; }
 .reference-count { color: var(--muted); font-weight: normal; }
 #reference-settings > label, #reference-files { display: block; font-size: .875rem; }
+#reference-settings > .reference-choice { display: flex; margin-bottom: 10px; }
 #reference-files { max-width: 100%; margin-top: 5px; }
 .reference-gallery {
   display: grid;
