@@ -111,7 +111,7 @@ def test_adapter_receives_the_exact_prompt_and_both_images():
             return TryOnOutput(text="Example response", images=[])
 
     studio = create_app(models={"example-model": TestAdapter()})
-    prompt = "  Keep the shoes unchanged.\n"
+    prompt = "  " + "Keep the shoes unchanged.\n" * 200
     with TestClient(studio) as client:
         assert client.get("/api/v1/health").json()["models"] == ["example-model"]
         validation = client.post(
@@ -179,7 +179,7 @@ def test_prompt_pr_is_limited_to_the_local_studio_and_keeps_the_exact_prompt():
 
     url = "http://127.0.0.1:7860"
     path = "/api/v1/prompt/pull-requests"
-    prompt = "  Keep the original shoes.\n"
+    prompt = "  " + "Keep the original shoes.\n" * 200
     with TestClient(create_app(propose_prompt=propose), base_url=url, client=("127.0.0.1", 12345)) as client:
         assert client.get("/api/v1/health").json()["prompt_pr_enabled"]
         for headers in [{}, {"origin": "https://example.com"}, {"origin": url, "host": "example.com"}]:

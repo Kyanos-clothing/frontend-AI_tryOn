@@ -167,7 +167,7 @@ for (const slot of uploadSlots) {
 }
 
 function updatePrompt() {
-  characterCount.textContent = promptInput.value.length + " / " + promptInput.maxLength;
+  characterCount.textContent = promptInput.value.length + " characters";
   for (const button of presetButtons) {
     button.setAttribute("aria-pressed", String(promptInput.value === presets[button.dataset.preset]));
   }
@@ -470,7 +470,6 @@ async function loadHealth() {
     modelLabels = data.model_labels ?? {};
     remoteModels = data.remote_models ?? [];
     maxImageMB = data.max_image_mb;
-    promptInput.maxLength = data.max_prompt_characters;
     presets.default = data.default_prompt;
     if (!promptInput.value) promptInput.value = presets.default;
     canPublish = data.prompt_pr_enabled;

@@ -20,7 +20,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, UnidentifiedImageError
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
 from .prompt_pr import (
@@ -41,7 +41,6 @@ from .try_on import ImageInput, TryOnInput, TryOnModel, TryOnOutput, TryOnProvid
 ASSET_DIR = Path(__file__).with_name("web_assets")
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
 MAX_IMAGE_PIXELS = 32_000_000
-MAX_PROMPT_CHARACTERS = 4_000
 IMAGE_FORMATS = {"image/jpeg": "JPEG", "image/png": "PNG", "image/webp": "WEBP"}
 IMAGE_SIZES = ("1K", "2K", "4K")
 LOOPBACK_HOSTS = {"localhost", "127.0.0.1", "::1"}
@@ -88,11 +87,10 @@ class HealthResponse(BaseModel):
     default_prompt: str
     prompt_pr_enabled: bool
     max_image_mb: int = MAX_IMAGE_BYTES // (1024 * 1024)
-    max_prompt_characters: int = MAX_PROMPT_CHARACTERS
 
 
 class PromptPullRequestInput(BaseModel):
-    prompt: str = Field(max_length=MAX_PROMPT_CHARACTERS)
+    prompt: str
 
 
 class PromptPullRequestResponse(BaseModel):
@@ -176,7 +174,7 @@ def create_app(
             label = "person" if field == "person_image" else "garment"
             return error_response(ApiError(400, "missing_image", f"Upload the {label} image."))
         if field == "prompt":
-            return error_response(ApiError(400, "invalid_prompt", "Enter a prompt of up to 4,000 characters."))
+            return error_response(ApiError(400, "invalid_prompt", "Enter a prompt as text."))
         return error_response(ApiError(422, "invalid_request", "Check the request format and fields."))
 
     @studio.get("/", include_in_schema=False)
@@ -242,7 +240,7 @@ def create_app(
         response: Response,
         person_image: Annotated[UploadFile, File(description="Photo of the person")],
         garment_image: Annotated[UploadFile, File(description="Photo of the garment")],
-        prompt: Annotated[str | None, Form(max_length=MAX_PROMPT_CHARACTERS)] = None,
+        prompt: Annotated[str | None, Form()] = None,
         image_size: Annotated[str, Form()] = "1K",
         model: Annotated[str | None, Form(max_length=100)] = None,
         validate_only: Annotated[bool, Form()] = False,
