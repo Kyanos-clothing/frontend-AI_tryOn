@@ -36,7 +36,14 @@ from .shopify import (
     ShopifyCatalogError,
     product_reference,
 )
-from .try_on import ImageInput, TryOnInput, TryOnModel, TryOnOutput, TryOnProviderError
+from .try_on import (
+    MAX_REFERENCE_IMAGES,
+    ImageInput,
+    TryOnInput,
+    TryOnModel,
+    TryOnOutput,
+    TryOnProviderError,
+)
 
 ASSET_DIR = Path(__file__).with_name("web_assets")
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
@@ -87,6 +94,7 @@ class HealthResponse(BaseModel):
     default_prompt: str
     prompt_pr_enabled: bool
     max_image_mb: int = MAX_IMAGE_BYTES // (1024 * 1024)
+    max_reference_images: int = MAX_REFERENCE_IMAGES
 
 
 class PromptPullRequestInput(BaseModel):
@@ -244,6 +252,7 @@ def create_app(
         image_size: Annotated[str, Form()] = "1K",
         model: Annotated[str | None, Form(max_length=100)] = None,
         validate_only: Annotated[bool, Form()] = False,
+        garment_references: Annotated[list[UploadFile] | None, File()] = None,
     ) -> TryOnResponse:
         started_at = time.perf_counter()
         if prompt is None:
@@ -253,6 +262,9 @@ def create_app(
         image_size = image_size.upper()
         if image_size not in IMAGE_SIZES:
             raise ApiError(400, "invalid_image_size", "Choose a resolution of 1K, 2K, or 4K.")
+        extra_uploads = garment_references or []
+        if len(extra_uploads) + 2 > MAX_REFERENCE_IMAGES:
+            raise ApiError(400, "too_many_references", f"Send up to {MAX_REFERENCE_IMAGES} images including the person.")
 
         model_id = (model or "").strip() or next(iter(registry), None)
         if not validate_only:
@@ -266,10 +278,11 @@ def create_app(
 
         person = await read_image_upload(person_image, "person")
         garment = await read_image_upload(garment_image, "garment")
+        extra_images = [await read_image_upload(upload, "garment reference") for upload in extra_uploads]
         output = None
         if not validate_only:
             try:
-                inputs = TryOnInput(person=person, garment=garment, prompt=prompt, image_size=image_size)
+                inputs = TryOnInput(person, garment, prompt, image_size, tuple(extra_images))
                 output = await run_in_threadpool(registry[model_id].generate, inputs)
             except TryOnProviderError as exc:
                 raise ApiError(502, "model_error", str(exc)) from exc
@@ -288,6 +301,10 @@ def create_app(
             inputs={
                 "person": image_summary(person_image, person),
                 "garment": image_summary(garment_image, garment),
+                **{
+                    f"garment_reference_{index}": image_summary(upload, image)
+                    for index, (upload, image) in enumerate(zip(extra_uploads, extra_images), start=1)
+                },
             },
             output=output,
         )

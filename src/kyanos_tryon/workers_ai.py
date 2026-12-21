@@ -57,17 +57,18 @@ class WorkersAIFlux:
         self._token = api_token
 
     def generate(self, inputs: TryOnInput) -> TryOnOutput:
-        person = load_rgb(inputs.person)
-        garment = load_rgb(inputs.garment)
+        references = [load_rgb(image) for image in inputs.references]
+        person = references[0]
         scale = OUTPUT_EDGE / max(person.size)
         width, height = (max(256, round(side * scale / 32) * 32) for side in person.size)
+        names = ["person.jpg", "garment.jpg", *(f"garment-reference-{n}.jpg" for n in range(1, len(references) - 1))]
         try:
             response = httpx.post(
                 self._url,
                 headers={"Authorization": f"Bearer {self._token}"},
                 files={
-                    "input_image_0": ("person.jpg", encode_reference(person), "image/jpeg"),
-                    "input_image_1": ("garment.jpg", encode_reference(garment), "image/jpeg"),
+                    f"input_image_{index}": (name, encode_reference(image), "image/jpeg")
+                    for index, (name, image) in enumerate(zip(names, references))
                 },
                 data={
                     "prompt": inputs.prompt,

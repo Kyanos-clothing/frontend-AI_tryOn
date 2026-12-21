@@ -35,7 +35,7 @@ When neither model is available, **Validate test** checks the inputs and returns
 
 ## Import Shopify product data
 
-Choose **Import product data** and paste a product link, handle, or Shopify product ID. **Import JSON** fetches the catalog record, including the product type, images, and variants, and fills the garment slot. A link with a variant ID uses that variant's photo when available. Use **Copy JSON** to reuse the data in a prompt experiment.
+Choose **Import product data** and paste a product link, handle, or Shopify product ID. **Import JSON** fetches the catalog record and full photo gallery, and fills the garment slot. A link with a variant ID uses that variant's photo when available. In **Garment references**, select up to two additional photos from the gallery or upload your own. The person is image 0, the main garment is image 1, and the selected angles follow in the order shown. Use **Copy JSON** to reuse the product data in a prompt experiment.
 
 Set `SHOPIFY_STORE_DOMAIN` and `SHOPIFY_STOREFRONT_PRIVATE_TOKEN` in the Studio's `.env`, or point the Studio at the site's existing configuration without copying the token:
 
@@ -82,7 +82,7 @@ The install target detects the ROCm runtime when `rocm` is on your PATH and reus
 
 Open [127.0.0.1:7860](http://127.0.0.1:7860), choose **FLUX.2 [klein] 4B (Local GPU)** in **Test settings**, add both photos, and choose **Generate try-on**. The first generation downloads approximately 16 GB of Diffusers weights from Hugging Face. Subsequent generations reuse the cached weights. Photos and prompts are processed locally. The FLUX adapter supports 1K output, with the longer edge at 1,024 pixels and the aspect ratio based on the person photo. On ROCm, each reference image is capped at 512 pixels on its longer edge to reduce attention memory.
 
-The Studio passes the person photo followed by the garment photo and the prompt to the [FLUX.2 [klein] 4B pipeline](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B). It uses four inference steps and a fixed seed so prompt experiments can be compared.
+The Studio passes the person photo, main garment photo, and any selected garment references in that order to the [FLUX.2 [klein] 4B pipeline](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B), along with the prompt. It uses four inference steps and a fixed seed so prompt experiments can be compared.
 
 ## Site API Worker
 

@@ -7,6 +7,8 @@ from typing import Protocol
 from PIL import Image, ImageOps
 from pydantic import BaseModel
 
+MAX_REFERENCE_IMAGES = 4
+
 
 @dataclass(frozen=True)
 class ImageInput:
@@ -22,6 +24,11 @@ class TryOnInput:
     garment: ImageInput
     prompt: str
     image_size: str
+    garment_references: tuple[ImageInput, ...] = ()
+
+    @property
+    def references(self) -> tuple[ImageInput, ...]:
+        return (self.person, self.garment, *self.garment_references)
 
 
 class GeneratedImage(BaseModel):

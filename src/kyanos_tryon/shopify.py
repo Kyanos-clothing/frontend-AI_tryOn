@@ -9,13 +9,14 @@ import httpx
 DEFAULT_API_VERSION = "2026-07"
 PRODUCT_ID = re.compile(r"(?:gid://shopify/Product/)?([0-9]+)")
 PRODUCT_HANDLE = re.compile(r"[a-z0-9][a-z0-9-]{0,254}")
-PRODUCT_QUERY = """
+PRODUCT_IMAGE = "fragment ProductImage on Image { url altText width height }"
+PRODUCT_QUERY = PRODUCT_IMAGE + """
 query StudioProduct($handle: String, $id: ID) {
   product(handle: $handle, id: $id) {
     id handle title description vendor productType
     composition: metafield(namespace: "custom", key: "composition") { value }
     featuredImage { ...ProductImage }
-    images(first: 20) { nodes { ...ProductImage } pageInfo { hasNextPage } }
+    images(first: 50) { nodes { ...ProductImage } pageInfo { hasNextPage endCursor } }
     options { name values }
     variants(first: 250) {
       nodes {
@@ -29,7 +30,13 @@ query StudioProduct($handle: String, $id: ID) {
     }
   }
 }
-fragment ProductImage on Image { url altText width height }
+"""
+IMAGE_PAGE_QUERY = PRODUCT_IMAGE + """
+query StudioProductImages($id: ID!, $after: String!) {
+  product(id: $id) {
+    images(first: 50, after: $after) { nodes { ...ProductImage } pageInfo { hasNextPage endCursor } }
+  }
+}
 """
 
 
@@ -66,19 +73,35 @@ class ShopifyCatalog:
 
     def get_product(self, reference: dict[str, str]) -> dict[str, Any] | None:
         try:
+            product = self._query(PRODUCT_QUERY, reference)["product"]
+            if product is None:
+                return None
+            gallery = product.get("images")
+            cursors = set()
+            while gallery and gallery["pageInfo"]["hasNextPage"]:
+                cursor = gallery["pageInfo"]["endCursor"]
+                if not cursor or cursor in cursors:
+                    raise ValueError("Invalid image gallery cursor")
+                cursors.add(cursor)
+                page = self._query(IMAGE_PAGE_QUERY, {"id": product["id"], "after": cursor})["product"]["images"]
+                gallery["nodes"].extend(page["nodes"])
+                gallery["pageInfo"] = page["pageInfo"]
+            return product
+        except (AttributeError, KeyError, TypeError, ValueError) as exc:
+            raise ShopifyCatalogError("Could not read the product from Shopify.") from exc
+
+    def _query(self, query: str, variables: dict[str, str]) -> dict[str, Any]:
+        try:
             response = httpx.post(
                 self._url,
                 headers={"Shopify-Storefront-Private-Token": self._token},
-                json={"query": PRODUCT_QUERY, "variables": reference},
+                json={"query": query, "variables": variables},
                 timeout=httpx.Timeout(15, connect=5),
             )
             response.raise_for_status()
             payload = response.json()
             if not isinstance(payload, dict) or payload.get("errors"):
                 raise ShopifyCatalogError("Shopify rejected the catalogue query.")
-            product = payload["data"]["product"]
-            if product is not None and not isinstance(product, dict):
-                raise TypeError("Invalid product data")
-            return product
+            return payload["data"]
         except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
             raise ShopifyCatalogError("Could not read the product from Shopify.") from exc

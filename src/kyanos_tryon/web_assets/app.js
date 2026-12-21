@@ -34,6 +34,11 @@ const productReference = document.querySelector("#product-reference");
 const productStatus = document.querySelector("#product-import-status");
 const productResult = document.querySelector("#product-import-result");
 const productJson = document.querySelector("#product-json");
+const referenceSettings = document.querySelector("#reference-settings");
+const referenceCount = document.querySelector("#reference-count");
+const referenceFiles = document.querySelector("#reference-files");
+const referenceError = document.querySelector("#reference-error");
+const referenceGallery = document.querySelector("#reference-gallery");
 
 const presets = {
   default: "",
@@ -63,6 +68,8 @@ const uploadSlots = [...document.querySelectorAll("[data-upload]")].map((element
 const garmentSlot = uploadSlots.find((slot) => slot.field === "garment_image");
 
 let maxImageMB = 10;
+let maxExtraReferences = 2;
+let garmentReferences = [];
 let modelImageSizes = {};
 let modelLabels = {};
 let remoteModels = [];
@@ -166,6 +173,61 @@ for (const slot of uploadSlots) {
   }
 }
 
+function updateReferenceSelection() {
+  const selected = garmentReferences.filter((entry) => entry.selected).length;
+  referenceCount.textContent = `(${selected}/${maxExtraReferences} selected)`;
+  let number = 2;
+  for (const entry of garmentReferences) {
+    entry.checkbox.disabled = running || (!entry.selected && selected >= maxExtraReferences);
+    entry.caption.textContent = entry.selected ? `Image ${number++}` : "Use photo";
+  }
+}
+
+function renderReferences() {
+  referenceGallery.replaceChildren();
+  garmentReferences.forEach((entry, index) => {
+    const card = document.createElement("label");
+    card.className = "reference-card";
+    const image = new Image();
+    image.alt = entry.label;
+    image.src = entry.url;
+    image.loading = "lazy";
+    const choice = document.createElement("span");
+    choice.className = "reference-choice";
+    entry.checkbox = document.createElement("input");
+    entry.checkbox.type = "checkbox";
+    entry.checkbox.checked = entry.selected;
+    entry.checkbox.setAttribute("aria-label", `Use reference photo ${index + 1}: ${entry.label}`);
+    entry.caption = document.createElement("span");
+    entry.checkbox.addEventListener("change", () => {
+      entry.selected = entry.checkbox.checked;
+      updateReferenceSelection();
+    });
+    choice.append(entry.checkbox, entry.caption);
+    card.append(image, choice);
+    referenceGallery.append(card);
+  });
+  updateReferenceSelection();
+}
+
+referenceFiles.addEventListener("change", () => {
+  let selected = garmentReferences.filter((entry) => entry.selected).length;
+  let message = "";
+  for (const file of referenceFiles.files) {
+    const error = imageError(file);
+    if (error) {
+      message = error;
+      continue;
+    }
+    const usePhoto = selected < maxExtraReferences;
+    if (usePhoto) selected++;
+    garmentReferences.push({ url: URL.createObjectURL(file), label: file.name, file, selected: usePhoto });
+  }
+  referenceFiles.value = "";
+  showMessage(referenceError, message);
+  renderReferences();
+});
+
 function updatePrompt() {
   characterCount.textContent = promptInput.value.length + " characters";
   for (const button of presetButtons) {
@@ -212,6 +274,7 @@ showOriginal.addEventListener("click", () => selectView("original"));
 function setRunning(value) {
   running = value;
   for (const control of form.elements) control.disabled = value;
+  updateReferenceSelection();
   responseBody.setAttribute("aria-busy", String(value));
   const hasModels = Boolean(modelSelect.value);
   runLabel.textContent = value
@@ -294,23 +357,54 @@ document.querySelector("#open-product-import").addEventListener("click", () => p
 document.querySelector("#close-product-import").addEventListener("click", () => productDialog.close());
 productDialog.addEventListener("close", () => productImport?.abort());
 
-async function downloadProductImage(product, reference, signal) {
+function selectProductImage(product, reference) {
   const variantId = new URL(reference, location.origin).searchParams.get("variant");
   const variants = product.variants?.nodes ?? [];
   const variant = variants.find((entry) => entry.id === `gid://shopify/ProductVariant/${variantId}`);
-  const image = variant?.image ?? product.featuredImage ?? product.images?.nodes?.[0]
+  return variant?.image ?? product.featuredImage ?? product.images?.nodes?.[0]
     ?? variants.find((entry) => entry.image)?.image;
-  if (!image?.url) throw new Error("This product has no garment photo.");
+}
 
-  const url = new URL(image.url);
+async function downloadProductImage(imageUrl, filename, signal) {
+  const url = new URL(imageUrl);
   if (url.origin !== "https://cdn.shopify.com") throw new Error("The product image is not hosted on the Shopify CDN.");
-  const response = await fetch(url, { signal, redirect: "error" });
+  const response = await fetch(url, { signal, redirect: "error" }).catch((error) => {
+    if (signal?.aborted) throw error;
+    throw new Error("Could not reach Shopify for the garment photo.");
+  });
   if (!response.ok) throw new Error("Could not download the garment photo from Shopify.");
   const blob = await response.blob();
   const error = imageError(blob);
   if (error) throw new Error(error);
 
-  return new File([blob], `${product.handle}.${imageExtensions.get(blob.type)}`, { type: blob.type });
+  return new File([blob], `${filename}.${imageExtensions.get(blob.type)}`, { type: blob.type });
+}
+
+function loadProductGallery(product, mainImage) {
+  for (const entry of garmentReferences) {
+    if (entry.file) URL.revokeObjectURL(entry.url);
+  }
+  const photos = [
+    ...(product.images?.nodes ?? []),
+    product.featuredImage,
+    ...(product.variants?.nodes ?? []).map((variant) => variant.image),
+  ];
+  const used = new Set([new URL(mainImage.url).pathname]);
+  garmentReferences = [];
+  for (const photo of photos) {
+    if (!photo?.url) continue;
+    const url = URL.parse(photo.url);
+    if (url?.origin !== "https://cdn.shopify.com" || used.has(url.pathname)) continue;
+    used.add(url.pathname);
+    garmentReferences.push({
+      url: url.href,
+      label: photo.altText || `Garment photo ${garmentReferences.length + 1}`,
+      selected: garmentReferences.length < maxExtraReferences,
+    });
+  }
+  showMessage(referenceError);
+  renderReferences();
+  referenceSettings.open = Boolean(garmentReferences.length);
 }
 
 productForm.addEventListener("submit", async (event) => {
@@ -337,10 +431,13 @@ productForm.addEventListener("submit", async (event) => {
     productResult.hidden = false;
     showMessage(productStatus, "Downloading the garment photo…");
     try {
-      const file = await downloadProductImage(data, reference, controller.signal);
+      const image = selectProductImage(data, reference);
+      if (!image?.url) throw new Error("This product has no garment photo.");
+      const file = await downloadProductImage(image.url, data.handle, controller.signal);
       if (controller.signal.aborted || !productDialog.open) return;
       setImage(garmentSlot, file);
-      showMessage(productStatus, "Product imported and garment photo loaded.");
+      loadProductGallery(data, image);
+      showMessage(productStatus, `Garment photo loaded with ${garmentReferences.length} additional photos in the reference gallery.`);
     } catch (error) {
       if (controller.signal.aborted) return;
       const message = error instanceof TypeError ? "Could not reach Shopify for the garment photo." : error.message;
@@ -415,6 +512,7 @@ form.addEventListener("submit", async (event) => {
   }
 
   const payload = new FormData(form);
+  const selectedReferences = garmentReferences.filter((image) => image.selected);
   const validateOnly = !modelSelect.value;
   if (!validateOnly) payload.set("model", modelSelect.value);
   payload.set("validate_only", String(validateOnly));
@@ -436,6 +534,10 @@ form.addEventListener("submit", async (event) => {
     "flask",
   );
   try {
+    const files = await Promise.all(selectedReferences.map((image, index) => (
+      image.file ?? downloadProductImage(image.url, `garment-reference-${index + 1}`)
+    )));
+    for (const file of files) payload.append("garment_references", file);
     const response = await fetch("/api/v1/try-ons", { method: "POST", body: payload });
     const data = await response.json().catch(() => null);
     if (!response.ok || !data) {
@@ -470,6 +572,7 @@ async function loadHealth() {
     modelLabels = data.model_labels ?? {};
     remoteModels = data.remote_models ?? [];
     maxImageMB = data.max_image_mb;
+    maxExtraReferences = (data.max_reference_images ?? 4) - 2;
     presets.default = data.default_prompt;
     if (!promptInput.value) promptInput.value = presets.default;
     canPublish = data.prompt_pr_enabled;

@@ -138,6 +138,19 @@ h3 { font-size: .875rem; }
 .run-button .icon { width: 1rem; height: 1rem; }
 .deploy-feedback .slot-hint { margin: 6px 0 0; }
 .product-import-trigger { margin-top: 16px; }
+.reference-count { color: var(--muted); font-weight: normal; }
+#reference-settings > label, #reference-files { display: block; font-size: .875rem; }
+#reference-files { max-width: 100%; margin-top: 5px; }
+.reference-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+.reference-card { display: grid; gap: 4px; padding: 5px; border: 1px solid var(--line); font-size: .8125rem; }
+.reference-card img { width: 100%; aspect-ratio: 1; object-fit: contain; background: var(--sidebar); }
+.reference-choice { display: flex; align-items: center; gap: 4px; }
+.reference-choice input { margin: 0; }
 .product-import-dialog {
   width: min(660px, calc(100% - 32px));
   max-height: calc(100% - 32px);

@@ -29,14 +29,13 @@ class FluxKlein:
         self._lock = Lock()
 
     def generate(self, inputs: TryOnInput) -> TryOnOutput:
-        person = load_rgb(inputs.person)
-        garment = load_rgb(inputs.garment)
-
-        scale = 1024 / max(person.size)
-        width, height = (max(64, round(side * scale / 16) * 16) for side in person.size)
+        references = [load_rgb(image) for image in inputs.references]
+        person_size = references[0].size
+        scale = 1024 / max(person_size)
+        width, height = (max(64, round(side * scale / 16) * 16) for side in person_size)
         if self._torch.version.hip:
-            # Keep two-reference attention within the memory budget of Radeon GPUs.
-            for reference in (person, garment):
+            # Reduce attention memory on Radeon GPUs.
+            for reference in references:
                 reference.thumbnail((512, 512), Image.Resampling.LANCZOS)
         with self._lock, self._torch.inference_mode():
             if self._pipeline is None:
@@ -46,7 +45,7 @@ class FluxKlein:
                 pipeline.enable_model_cpu_offload()
                 self._pipeline = pipeline
             image = self._pipeline(
-                image=[person, garment],
+                image=references,
                 prompt=inputs.prompt,
                 width=width,
                 height=height,

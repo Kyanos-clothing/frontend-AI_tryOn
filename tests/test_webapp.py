@@ -199,19 +199,22 @@ def test_workers_ai_receives_the_exact_prompt_and_ordered_references(monkeypatch
     account_id = "a" * 32
     prompt = "  Dress image 0 in the shirt from image 1.\n"
     encoded = base64.b64encode(image_bytes("JPEG")).decode("ascii")
-    files = {
-        "person_image": ("person.jpg", image_bytes("JPEG", (832, 1248)), "image/jpeg"),
-        "garment_image": ("garment.png", image_bytes(size=(650, 650)), "image/png"),
-    }
+    files = [
+        ("person_image", ("person.jpg", image_bytes("JPEG", (832, 1248)), "image/jpeg")),
+        ("garment_image", ("garment.png", image_bytes(size=(650, 650)), "image/png")),
+        ("garment_references", ("side.png", image_bytes(size=(480, 320)), "image/png")),
+        ("garment_references", ("back.png", image_bytes(size=(240, 480)), "image/png")),
+    ]
 
     def post(url, *, headers, files, data, timeout):
         assert url == f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{MODEL_ID}"
         assert headers == {"Authorization": "Bearer test-token"}
         assert data == {"prompt": prompt, "width": "672", "height": "1024", "seed": "42"}
-        assert list(files) == ["input_image_0", "input_image_1"]
+        assert list(files) == ["input_image_0", "input_image_1", "input_image_2", "input_image_3"]
         assert files["input_image_0"][0] == "person.jpg"
         assert files["input_image_1"][0] == "garment.jpg"
-        for field, size in [("input_image_0", (320, 480)), ("input_image_1", (480, 480))]:
+        for index, size in enumerate([(320, 480), (480, 480), (480, 320), (240, 480)]):
+            field = f"input_image_{index}"
             _, reference, media_type = files[field]
             assert media_type == "image/jpeg"
             with Image.open(BytesIO(reference)) as image:
@@ -227,11 +230,18 @@ def test_workers_ai_receives_the_exact_prompt_and_ordered_references(monkeypatch
         assert health["remote_models"] == [MODEL_ID]
         assert health["model_labels"][MODEL_ID] == "FLUX.2 [klein] 4B (Cloudflare)"
         response = client.post("/api/v1/try-ons", files=files, data={"prompt": prompt, "model": MODEL_ID})
+        oversized = client.post(
+            "/api/v1/try-ons", files=[*files, files[-1]], data={"prompt": prompt, "model": MODEL_ID}
+        )
 
     assert response.status_code == 200
     result = response.json()
     assert result["model"] == MODEL_ID
+    assert result["inputs"]["garment_reference_1"]["filename"] == "side.png"
+    assert result["inputs"]["garment_reference_2"]["filename"] == "back.png"
     assert result["output"]["images"] == [{"mime_type": "image/jpeg", "data_url": f"data:image/jpeg;base64,{encoded}"}]
+    assert oversized.status_code == 400
+    assert oversized.json()["error"]["code"] == "too_many_references"
 
 
 def test_workers_ai_errors_do_not_expose_the_upstream_body(monkeypatch):
