@@ -33,6 +33,16 @@ Open [127.0.0.1:7860](http://127.0.0.1:7860). With the virtual environment activ
 
 When neither model is available, **Validate test** checks the inputs and returns the image dimensions and processing time. Unavailable models are shown with setup instructions in **Test settings**. Previews and history last for the current page session. The Studio does not retain uploads.
 
+## Import Shopify product data
+
+Choose **Import product data** and paste a product link, handle, or Shopify product ID. **Import JSON** fetches the catalog record, including the product type, images, and variants. Use **Copy JSON** to reuse the data in a prompt experiment.
+
+Set `SHOPIFY_STORE_DOMAIN` and `SHOPIFY_STOREFRONT_PRIVATE_TOKEN` in the Studio's `.env`, or point the Studio at the site's existing configuration without copying the token:
+
+```sh
+python app.py --auto --shopify-config ../kyanos/.env.local
+```
+
 ## Test prompts with Cloudflare Workers AI
 
 Create a `.env` file next to the Makefile once and fill in `CF_ACCOUNT_ID` and `CF_API_TOKEN`. If the file is missing, copy the example to get started.

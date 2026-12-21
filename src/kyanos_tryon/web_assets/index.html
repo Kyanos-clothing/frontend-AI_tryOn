@@ -127,6 +127,8 @@
             <a class="text-button" id="deploy-link" target="_blank" rel="noopener" hidden></a>
           </div>
 
+          <button type="button" class="view-button product-import-trigger" id="open-product-import" aria-haspopup="dialog">Import product data</button>
+
           <details class="test-settings" id="test-settings">
             <summary>Test settings</summary>
             <div class="prompt-heading">
@@ -174,5 +176,27 @@
         </section>
       </form>
     </main>
+
+    <dialog class="product-import-dialog" id="product-import-dialog" aria-labelledby="product-import-title">
+      <header class="section-heading">
+        <h2 id="product-import-title">Import product data</h2>
+        <button type="button" class="text-button" id="close-product-import">Close</button>
+      </header>
+      <form id="product-import-form">
+        <label for="product-reference">Shopify product link, handle, or ID</label>
+        <div class="product-import-controls">
+          <input id="product-reference" type="text" placeholder="asos-demo-203795089" maxlength="2048" autocomplete="off" required autofocus />
+          <button type="submit" class="view-button">Import JSON</button>
+        </div>
+      </form>
+      <p class="slot-hint" id="product-import-status" role="status" hidden></p>
+      <section id="product-import-result" hidden>
+        <div class="section-heading">
+          <label for="product-json">Product JSON</label>
+          <button type="button" class="text-button" id="copy-product-json">Copy JSON</button>
+        </div>
+        <textarea id="product-json" readonly rows="12" wrap="off" spellcheck="false"></textarea>
+      </section>
+    </dialog>
   </body>
 </html>

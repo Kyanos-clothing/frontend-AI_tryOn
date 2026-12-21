@@ -137,6 +137,35 @@ h3 { font-size: .875rem; }
 .run-button:disabled, .deploy-button:disabled { opacity: .7; }
 .run-button .icon { width: 1rem; height: 1rem; }
 .deploy-feedback .slot-hint { margin: 6px 0 0; }
+.product-import-trigger { margin-top: 16px; }
+.product-import-dialog {
+  width: min(660px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  padding: clamp(16px, 4vw, 24px);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+}
+.product-import-dialog::backdrop { background: rgb(23 23 23 / 45%); }
+.product-import-dialog form, #product-import-result { margin-top: 16px; }
+.product-import-dialog label { font-size: .875rem; font-weight: 650; }
+.product-import-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  margin-top: 6px;
+}
+#product-reference {
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid #b9b6b0;
+  font-size: .875rem;
+}
+#product-json {
+  margin-top: 6px;
+  background: var(--sidebar);
+  font: .8125rem / 1.5 Consolas, monospace;
+}
 .workspace-footnotes {
   display: flex;
   justify-content: space-between;

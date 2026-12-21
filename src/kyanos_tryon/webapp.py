@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 from uuid import uuid4
 
-from fastapi import FastAPI, File, Form, Request, Response, UploadFile
+from fastapi import FastAPI, File, Form, Query, Request, Response, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -29,6 +29,12 @@ from .prompt_pr import (
     PromptAlreadyCurrent,
     PromptPullRequestError,
     open_prompt_pull_request,
+)
+from .shopify import (
+    DEFAULT_API_VERSION,
+    ShopifyCatalog,
+    ShopifyCatalogError,
+    product_reference,
 )
 from .try_on import ImageInput, TryOnInput, TryOnModel, TryOnOutput, TryOnProviderError
 
@@ -130,6 +136,7 @@ def create_app(
     *,
     unavailable_models: Mapping[str, UnavailableModel] | None = None,
     propose_prompt: Callable[[str], int] | None = None,
+    shopify: ShopifyCatalog | None = None,
 ) -> FastAPI:
     """Create the Studio, optionally with a registry of try-on adapters."""
     registry = dict(models or {})
@@ -187,6 +194,24 @@ def create_app(
             default_prompt=default_prompt,
             prompt_pr_enabled=propose_prompt is not None,
         )
+
+    @studio.get("/api/v1/products")
+    async def get_product(reference: Annotated[str, Query(max_length=2048)], response: Response):
+        try:
+            lookup = product_reference(reference)
+        except ValueError as exc:
+            raise ApiError(400, "invalid_product_reference", "Enter a product link, handle, or Shopify product ID.") from exc
+        if shopify is None:
+            raise ApiError(503, "shopify_not_configured", "Set the Shopify Storefront credentials and restart the Studio.")
+
+        try:
+            product = await run_in_threadpool(shopify.get_product, lookup)
+        except ShopifyCatalogError as exc:
+            raise ApiError(502, "shopify_error", "Could not import the product. Check the Shopify Storefront configuration.") from exc
+        if product is None:
+            raise ApiError(404, "product_not_found", "Product not found in the Shopify storefront.")
+        response.headers["Cache-Control"] = "no-store"
+        return product
 
     @studio.post("/api/v1/prompt/pull-requests", include_in_schema=False)
     async def create_prompt_pull_request(request: Request, payload: PromptPullRequestInput) -> PromptPullRequestResponse:
@@ -293,6 +318,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--auto", action="store_true", help="Enable the available Cloudflare and local GPU models.")
     parser.add_argument("--flux", action="store_true", help="Enable local FLUX.2 [klein] 4B inference.")
     parser.add_argument("--cloudflare", action="store_true", help="Enable FLUX.2 [klein] 4B on Workers AI.")
+    parser.add_argument("--shopify-config", type=Path, help="Read Shopify Storefront settings from an existing env file.")
     args = parser.parse_args(argv)
 
     models: dict[str, TryOnModel] = {}
@@ -330,8 +356,23 @@ def main(argv: list[str] | None = None) -> None:
 
     github_cli = shutil.which("gh") if args.host in LOOPBACK_HOSTS else None
     propose_prompt = partial(open_prompt_pull_request, github_cli) if github_cli else None
-    studio = create_app(models, unavailable_models=unavailable, propose_prompt=propose_prompt)
+    shopify = load_shopify_catalog(args.shopify_config or Path.cwd() / ".env")
+    studio = create_app(models, unavailable_models=unavailable, propose_prompt=propose_prompt, shopify=shopify)
     uvicorn.run(studio, host=args.host, port=args.port)
+
+
+def load_shopify_catalog(path: Path) -> ShopifyCatalog | None:
+    from dotenv import dotenv_values
+
+    try:
+        config = dotenv_values(path, encoding="utf-8-sig", interpolate=False)
+        return ShopifyCatalog(
+            (os.environ.get("SHOPIFY_STORE_DOMAIN") or config.get("SHOPIFY_STORE_DOMAIN") or "").strip(),
+            (os.environ.get("SHOPIFY_STOREFRONT_PRIVATE_TOKEN") or config.get("SHOPIFY_STOREFRONT_PRIVATE_TOKEN") or "").strip(),
+            (os.environ.get("SHOPIFY_STOREFRONT_API_VERSION") or config.get("SHOPIFY_STOREFRONT_API_VERSION") or DEFAULT_API_VERSION).strip(),
+        )
+    except (ValueError, OSError):
+        return None
 
 
 if __name__ == "__main__":

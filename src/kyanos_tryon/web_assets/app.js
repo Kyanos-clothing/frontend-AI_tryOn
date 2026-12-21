@@ -28,6 +28,12 @@ const deployPrompt = document.querySelector("#deploy-prompt");
 const deployHint = document.querySelector("#deploy-hint");
 const deployStatus = document.querySelector("#deploy-status");
 const deployLink = document.querySelector("#deploy-link");
+const productDialog = document.querySelector("#product-import-dialog");
+const productForm = document.querySelector("#product-import-form");
+const productReference = document.querySelector("#product-reference");
+const productStatus = document.querySelector("#product-import-status");
+const productResult = document.querySelector("#product-import-result");
+const productJson = document.querySelector("#product-json");
 
 const presets = {
   default: "",
@@ -273,6 +279,47 @@ function renderHistory() {
 clearHistory.addEventListener("click", () => {
   history.length = 0;
   renderHistory();
+});
+
+document.querySelector("#open-product-import").addEventListener("click", () => productDialog.showModal());
+document.querySelector("#close-product-import").addEventListener("click", () => productDialog.close());
+
+productForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const reference = productReference.value.trim();
+  if (!reference || productForm.getAttribute("aria-busy") === "true") return;
+
+  for (const control of productForm.elements) control.disabled = true;
+  productForm.setAttribute("aria-busy", "true");
+  productResult.hidden = true;
+  productJson.value = "";
+  showMessage(productStatus, "Importing product…");
+  try {
+    const query = new URLSearchParams({ reference });
+    const response = await fetch("/api/v1/products?" + query);
+    const data = await response.json().catch(() => null);
+    if (!response.ok || !data) {
+      throw new Error(data?.error?.message || "Could not import the product.");
+    }
+    productJson.value = JSON.stringify(data, null, 2);
+    productResult.hidden = false;
+    showMessage(productStatus, "Product imported.");
+  } catch (error) {
+    showMessage(productStatus, error instanceof TypeError ? "Could not reach the local server." : error.message);
+  } finally {
+    for (const control of productForm.elements) control.disabled = false;
+    productForm.setAttribute("aria-busy", "false");
+  }
+});
+
+document.querySelector("#copy-product-json").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(productJson.value);
+    showMessage(productStatus, "JSON copied.");
+  } catch {
+    productJson.select();
+    showMessage(productStatus, "JSON selected. Use your browser’s copy command.");
+  }
 });
 
 deployPrompt.addEventListener("click", async () => {
