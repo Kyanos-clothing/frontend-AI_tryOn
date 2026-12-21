@@ -35,7 +35,7 @@ When neither model is available, **Validate test** checks the inputs and returns
 
 ## Import Shopify product data
 
-Choose **Import product data** and paste a product link, handle, or Shopify product ID. **Import JSON** fetches the catalog record, including the product type, images, and variants. Use **Copy JSON** to reuse the data in a prompt experiment.
+Choose **Import product data** and paste a product link, handle, or Shopify product ID. **Import JSON** fetches the catalog record, including the product type, images, and variants, and fills the garment slot. A link with a variant ID uses that variant's photo when available. Use **Copy JSON** to reuse the data in a prompt experiment.
 
 Set `SHOPIFY_STORE_DOMAIN` and `SHOPIFY_STOREFRONT_PRIVATE_TOKEN` in the Studio's `.env`, or point the Studio at the site's existing configuration without copying the token:
 

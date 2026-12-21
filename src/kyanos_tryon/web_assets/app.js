@@ -60,6 +60,7 @@ const uploadSlots = [...document.querySelectorAll("[data-upload]")].map((element
   file: null,
   url: null,
 }));
+const garmentSlot = uploadSlots.find((slot) => slot.field === "garment_image");
 
 let maxImageMB = 10;
 let modelImageSizes = {};
@@ -68,6 +69,7 @@ let remoteModels = [];
 let running = false;
 let publishing = false;
 let canPublish = false;
+let productImport = null;
 
 function showMessage(element, message = "") {
   element.textContent = message;
@@ -100,13 +102,20 @@ function clearResult() {
   selectView("original");
 }
 
-function setImage(slot, file) {
-  if (file && !imageExtensions.has(file.type)) {
-    showMessage(slot.error, "Choose a JPG, PNG, or WebP file.");
-    return;
+function imageError(image) {
+  if (!imageExtensions.has(image.type)) {
+    return "Choose a JPG, PNG, or WebP file.";
   }
-  if (file && (!file.size || file.size > maxImageMB * 1024 * 1024)) {
-    showMessage(slot.error, "Choose a non-empty image file up to " + maxImageMB + " MB.");
+  if (!image.size || image.size > maxImageMB * 1024 * 1024) {
+    return "Choose a non-empty image file up to " + maxImageMB + " MB.";
+  }
+  return "";
+}
+
+function setImage(slot, file) {
+  const error = file && imageError(file);
+  if (error) {
+    showMessage(slot.error, error);
     return;
   }
 
@@ -283,12 +292,34 @@ clearHistory.addEventListener("click", () => {
 
 document.querySelector("#open-product-import").addEventListener("click", () => productDialog.showModal());
 document.querySelector("#close-product-import").addEventListener("click", () => productDialog.close());
+productDialog.addEventListener("close", () => productImport?.abort());
+
+async function downloadProductImage(product, reference, signal) {
+  const variantId = new URL(reference, location.origin).searchParams.get("variant");
+  const variants = product.variants?.nodes ?? [];
+  const variant = variants.find((entry) => entry.id === `gid://shopify/ProductVariant/${variantId}`);
+  const image = variant?.image ?? product.featuredImage ?? product.images?.nodes?.[0]
+    ?? variants.find((entry) => entry.image)?.image;
+  if (!image?.url) throw new Error("This product has no garment photo.");
+
+  const url = new URL(image.url);
+  if (url.origin !== "https://cdn.shopify.com") throw new Error("The product image is not hosted on the Shopify CDN.");
+  const response = await fetch(url, { signal, redirect: "error" });
+  if (!response.ok) throw new Error("Could not download the garment photo from Shopify.");
+  const blob = await response.blob();
+  const error = imageError(blob);
+  if (error) throw new Error(error);
+
+  return new File([blob], `${product.handle}.${imageExtensions.get(blob.type)}`, { type: blob.type });
+}
 
 productForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   const reference = productReference.value.trim();
-  if (!reference || productForm.getAttribute("aria-busy") === "true") return;
+  if (!reference || productImport) return;
 
+  const controller = new AbortController();
+  productImport = controller;
   for (const control of productForm.elements) control.disabled = true;
   productForm.setAttribute("aria-busy", "true");
   productResult.hidden = true;
@@ -296,17 +327,30 @@ productForm.addEventListener("submit", async (event) => {
   showMessage(productStatus, "Importing product…");
   try {
     const query = new URLSearchParams({ reference });
-    const response = await fetch("/api/v1/products?" + query);
+    const response = await fetch("/api/v1/products?" + query, { signal: controller.signal });
     const data = await response.json().catch(() => null);
     if (!response.ok || !data) {
       throw new Error(data?.error?.message || "Could not import the product.");
     }
+    if (controller.signal.aborted || !productDialog.open) return;
     productJson.value = JSON.stringify(data, null, 2);
     productResult.hidden = false;
-    showMessage(productStatus, "Product imported.");
+    showMessage(productStatus, "Downloading the garment photo…");
+    try {
+      const file = await downloadProductImage(data, reference, controller.signal);
+      if (controller.signal.aborted || !productDialog.open) return;
+      setImage(garmentSlot, file);
+      showMessage(productStatus, "Product imported and garment photo loaded.");
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      const message = error instanceof TypeError ? "Could not reach Shopify for the garment photo." : error.message;
+      showMessage(productStatus, "Product JSON imported. Garment photo unchanged. " + message);
+    }
   } catch (error) {
+    if (controller.signal.aborted) return;
     showMessage(productStatus, error instanceof TypeError ? "Could not reach the local server." : error.message);
   } finally {
+    productImport = null;
     for (const control of productForm.elements) control.disabled = false;
     productForm.setAttribute("aria-busy", "false");
   }
