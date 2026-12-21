@@ -35,7 +35,7 @@ When neither model is available, **Validate test** checks the inputs and returns
 
 ## Import Shopify product data
 
-Choose **Import product data** and paste a product link, handle, or Shopify product ID. **Import JSON** fetches the catalog record and full photo gallery, and fills the garment slot. A link with a variant ID uses that variant's photo when available. In **Garment references**, select up to two additional photos from the gallery or upload your own. The person is image 0, the main garment is image 1, and the selected angles follow in the order shown. Use **Copy JSON** to reuse the product data in a prompt experiment.
+Choose **Import product data** and paste a product link, handle, or Shopify product ID. **Import JSON** fetches the catalog record and full photo gallery, and fills the garment slot. A link with a variant ID uses that variant's photo when available. In **Garment references**, select up to two additional photos from the gallery or upload your own. Imported extra photos start unselected. The person is image 0, the main garment is image 1, and the selected angles follow in the order shown. Use **Copy JSON** to reuse the product data in a prompt experiment.
 
 Set `SHOPIFY_STORE_DOMAIN` and `SHOPIFY_STOREFRONT_PRIVATE_TOKEN` in the Studio's `.env`, or point the Studio at the site's existing configuration without copying the token:
 

@@ -40,10 +40,12 @@ const referenceFiles = document.querySelector("#reference-files");
 const referenceError = document.querySelector("#reference-error");
 const referenceGallery = document.querySelector("#reference-gallery");
 
+const targetPhoto = "Edit image 0, the uploaded person photo. Keep the exact person, face, hair, body shape, pose, camera framing, lighting, and background from image 0.";
+const referenceRole = "Use image 1 only as the reference for the garment. Any additional images are only detail references for that same garment.";
 const presets = {
   default: "",
-  detail: "Put the garment from the second image on the person in the first image. Match the garment’s color, cut, texture, seams, patterns, and logos. Preserve the person’s identity, pose, and the original scene.",
-  minimal: "Replace only the corresponding garment on the person with the piece from the second image. Keep the face, body shape, pose, background, accessories, and other clothing unchanged.",
+  detail: `${targetPhoto} Put the garment from image 1 on that person. Match its color, cut, texture, seams, patterns, and logos. ${referenceRole}`,
+  minimal: `${targetPhoto} Dress that person in the garment shown in image 1. Preserve their accessories, shoes, and clothing outside the garment being replaced. ${referenceRole}`,
 };
 const presetButtons = [...document.querySelectorAll("[data-preset]")];
 const imageExtensions = new Map([
@@ -399,7 +401,7 @@ function loadProductGallery(product, mainImage) {
     garmentReferences.push({
       url: url.href,
       label: photo.altText || `Garment photo ${garmentReferences.length + 1}`,
-      selected: garmentReferences.length < maxExtraReferences,
+      selected: false,
     });
   }
   showMessage(referenceError);
