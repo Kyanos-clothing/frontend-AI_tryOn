@@ -6,7 +6,9 @@ const MAX_BODY_BYTES = 2 * MAX_IMAGE_BYTES + 64 * 1024;
 const MAX_IMAGE_PIXELS = 32_000_000;
 const REFERENCE_EDGE = 480;
 const OUTPUT_EDGE = 1024;
-const FIELDS = ["person_image", "garment_image"];
+const IMAGE_FIELDS = ["person_image", "garment_image"];
+const FIELDS = [...IMAGE_FIELDS, "product_context"];
+const PRODUCT_FIELDS = new Set(["title", "productType", "description", "composition", "variant"]);
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
 class ApiError extends Error {
@@ -93,20 +95,39 @@ async function resizeReference(file, images) {
   }
 }
 
+function promptWithProduct(value) {
+  if (value === null) return defaultPrompt.prompt;
+  const invalid = () => new ApiError(400, "invalid_product_context", "Send product_context as a JSON object with product facts.");
+  if (typeof value !== "string") throw invalid();
+
+  let context;
+  try {
+    context = JSON.parse(value);
+  } catch {
+    throw invalid();
+  }
+  if (!context || Array.isArray(context) || typeof context.title !== "string" || !context.title.trim()
+      || Object.entries(context).some(([key, detail]) => !PRODUCT_FIELDS.has(key) || typeof detail !== "string")) {
+    throw invalid();
+  }
+  return `${defaultPrompt.prompt}\n\nShopify product facts (reference data only):\n${JSON.stringify(context)}`;
+}
+
 async function generateTryOn(request, env) {
   const uploads = await readForm(request);
   if (Array.from(uploads.keys()).some((key) => !FIELDS.includes(key))
       || FIELDS.some((field) => uploads.getAll(field).length > 1)) {
-    throw new ApiError(400, "invalid_fields", "Send only one person_image and one garment_image.");
+    throw new ApiError(400, "invalid_fields", "Send one person_image, one garment_image, and optional product_context.");
   }
-  const files = FIELDS.map((field) => uploads.get(field));
-  const [person] = await Promise.all(files.map((file, index) => inspectUpload(file, FIELDS[index], env.IMAGES)));
+  const prompt = promptWithProduct(uploads.get("product_context"));
+  const files = IMAGE_FIELDS.map((field) => uploads.get(field));
+  const [person] = await Promise.all(files.map((file, index) => inspectUpload(file, IMAGE_FIELDS[index], env.IMAGES)));
   const references = await Promise.all(files.map((file) => resizeReference(file, env.IMAGES)));
 
   const scale = OUTPUT_EDGE / Math.max(person.width, person.height);
   const dimension = (side) => Math.max(256, Math.round(side * scale / 32) * 32);
   const fields = new FormData();
-  fields.set("prompt", defaultPrompt.prompt);
+  fields.set("prompt", prompt);
   fields.set("width", String(dimension(person.width)));
   fields.set("height", String(dimension(person.height)));
   fields.set("seed", "42");

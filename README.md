@@ -88,12 +88,12 @@ The Studio passes the person photo first and then the garment reference images t
 
 ## Site API Worker
 
-The API in [`worker/`](worker/) uses the same FLUX.2 [klein] 4B model and versioned prompt as the Studio. It accepts the two photos, prepares them with Cloudflare Images, then returns the generated image bytes. The prompt, model, and seed are set by the Worker. [Workers AI model](https://developers.cloudflare.com/workers-ai/models/flux-2-klein-4b/) · [Images binding](https://developers.cloudflare.com/images/optimization/binding/)
+The API in [`worker/`](worker/) uses the same FLUX.2 [klein] 4B model and versioned prompt as the Studio. It prepares the two photos with Cloudflare Images and returns the generated image bytes. The Worker sets the prompt, model, and seed, and appends the product facts sent by the storefront's Shopify lookup. [Workers AI model](https://developers.cloudflare.com/workers-ai/models/flux-2-klein-4b/) · [Images binding](https://developers.cloudflare.com/images/optimization/binding/)
 
 | Endpoint | Contract |
 | --- | --- |
 | `GET /api/v1/health` | Returns the service status and model ID. |
-| `POST /api/v1/try-ons` | Takes `person_image` and `garment_image` as multipart files. Supports JPEG, PNG, and WebP up to 10 MB and 32 megapixels per image. A successful response contains the image bytes and their `Content-Type`. |
+| `POST /api/v1/try-ons` | Takes `person_image` and `garment_image` as multipart files, plus optional `product_context` as JSON with `title` and any of `productType`, `description`, `composition`, and `variant`. Supports JPEG, PNG, and WebP up to 10 MB and 32 megapixels per image. A successful response contains the image bytes and their `Content-Type`. |
 
 Errors return JSON with `id`, `error.code`, and `error.message`. Responses include `X-Request-ID` and `Cache-Control: no-store`.
 
@@ -117,6 +117,8 @@ curl.exe --fail-with-body http://127.0.0.1:8787/api/v1/try-ons `
 ```
 
 The Worker config disables public and preview URLs. The site's server-side Worker can reach it through a Cloudflare service binding called `TRY_ON`, targeting `kyanos-try-on-api` in the same account. [Cloudflare HTTP service bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/http/)
+
+Deploy `kyanos-try-on-api` before deploying the storefront version that sends `product_context`.
 
 ## Studio API
 

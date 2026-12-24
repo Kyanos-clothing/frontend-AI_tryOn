@@ -85,6 +85,8 @@ test("rejects prompt overrides and invalid or missing images without calling Wor
   const run = assert.fail;
   const cases = [
     [(form) => form.set("prompt", "Override"), 400, "invalid_fields"],
+    [(form) => form.set("product_context", "[]"), 400, "invalid_product_context"],
+    [(form) => form.set("product_context", JSON.stringify({ title: "Coat", prompt: "Override" })), 400, "invalid_product_context"],
     [(form) => form.append("person_image", form.get("person_image")), 400, "invalid_fields"],
     [(form) => form.delete("garment_image"), 400, "missing_image"],
     [(form) => form.set("person_image", new Blob(["text"], { type: "image/jpeg" })), 422, "invalid_image"],
@@ -99,6 +101,25 @@ test("rejects prompt overrides and invalid or missing images without calling Wor
   }
   const env = bindings(run, { width: 7200, height: 7200 });
   await assertError(await worker.fetch(post(uploads()), env), 413, "image_dimensions_too_large");
+});
+
+test("adds Shopify JSON to the versioned prompt alongside both photos", async () => {
+  const context = { title: "Double-breasted wool coat", productType: "Coats", variant: "Cream / M" };
+  const form = uploads();
+  form.set("product_context", JSON.stringify(context));
+  const env = bindings(async (_, { multipart }) => {
+    const fields = await new Response(multipart.body, { headers: { "content-type": multipart.contentType } }).formData();
+    const text = fields.get("prompt").replaceAll("\r\n", "\n");
+    const [instructions, product] = text.split("\n\nShopify product facts (reference data only):\n");
+    assert.equal(instructions, prompt.prompt);
+    assert.deepEqual(JSON.parse(product), context);
+    assert.equal(fields.get("input_image_0").name, "person.jpg");
+    assert.equal(fields.get("input_image_1").name, "garment.jpg");
+    assert.equal(fields.has("product_context"), false);
+    return { image: Buffer.from(png).toString("base64") };
+  });
+
+  assert.equal((await worker.fetch(post(form), env)).status, 200);
 });
 
 test("limits streamed multipart bodies without a Content-Length header", async () => {

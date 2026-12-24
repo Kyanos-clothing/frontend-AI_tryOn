@@ -1,3 +1,3 @@
 {
-  "prompt": "Dress the person in the first image with the garment from the second image. Preserve their identity, pose, and background. Match the original lighting and make the fit and fabric folds look natural."
+  "prompt": "Edit image 0 in place. Keep the same person, face, hair, skin tone, body proportions, pose, camera framing, lighting, and background from image 0. Put the exact target garment from image 1 on that person. Use image 1 only for garment details. If Shopify JSON is provided, use the product title, type, and selected variant to identify which garment to transfer. Match the visible color, cut, fabric, pattern, and construction in the garment photo. Replace only the clothing the garment covers and preserve the original footwear, accessories, and other clothing whenever they are outside that area. Keep the original pose and frame with natural fit, folds, and shadows. Return one edited photograph of the person from image 0."
 }
