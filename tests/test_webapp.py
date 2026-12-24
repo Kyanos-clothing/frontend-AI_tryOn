@@ -259,7 +259,7 @@ def test_workers_ai_errors_do_not_expose_the_upstream_body(monkeypatch):
     }
 
 
-def test_combines_garment_views_without_changing_the_person_reference():
+def test_combines_all_garment_views_and_sends_product_json():
     received = []
 
     class TestAdapter:
@@ -269,22 +269,34 @@ def test_combines_garment_views_without_changing_the_person_reference():
 
     files = uploads()
     files["garment_image"] = ("front.png", image_bytes(color="#ff0000"), "image/png")
-    files["garment_references"] = ("side.png", image_bytes(color="#0000ff"), "image/png")
+    references = [
+        ("garment_references", (f"angle-{index}.png", image_bytes(color=color), "image/png"))
+        for index, color in enumerate(["#0000ff", "#00ff00", "#ffff00", "#00ffff"], start=1)
+    ]
+    context = '{"title":"Stone dress","productType":"Dresses"}'
     with TestClient(create_app(models={"example": TestAdapter()})) as client:
         result = client.post(
-            "/api/v1/try-ons", files=files, data={"prompt": "Edit image 0.", "combine_garment_views": True}
+            "/api/v1/try-ons",
+            files=[*files.items(), *references],
+            data={"prompt": "Edit image 0.", "combine_garment_views": True, "product_context": context},
         )
+        invalid = client.post("/api/v1/try-ons", files=files, data={"product_context": "[]"})
 
     assert result.status_code == 200
-    assert result.json()["inputs"]["garment_reference_1"]["filename"] == "side.png"
+    data = result.json()
+    assert data["inputs"]["garment_reference_4"]["filename"] == "angle-4.png"
+    assert invalid.status_code == 400
+    assert invalid.json()["error"]["code"] == "invalid_product_context"
     inputs = received[0]
-    assert inputs.prompt == "Edit image 0."
+    assert inputs.prompt.startswith("Edit image 0.\n\nShopify product facts")
+    assert inputs.prompt.endswith('{"title": "Stone dress", "productType": "Dresses"}')
     assert len(inputs.references) == 2
     assert inputs.person.content == files["person_image"][1]
+    assert data["garment_sheet"] == f"data:image/png;base64,{base64.b64encode(inputs.garment.content).decode()}"
     with Image.open(BytesIO(inputs.garment.content)) as sheet:
         assert sheet.size == (480, 480)
-        assert sheet.getpixel((160, 240)) == (255, 0, 0)
-        assert sheet.getpixel((400, 240)) == (0, 0, 255)
+        colors = {color for _, color in sheet.getcolors()}
+        assert {(255, 0, 0), (0, 0, 255), (0, 255, 0), (255, 255, 0), (0, 255, 255)} <= colors
 
 
 @pytest.mark.parametrize("has_cloudflare, has_gpu", [(True, True), (True, False), (False, True), (False, False)])

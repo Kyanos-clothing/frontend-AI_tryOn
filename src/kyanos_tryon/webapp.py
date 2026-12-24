@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import io
 import json
 import logging
@@ -76,6 +77,7 @@ class TryOnResponse(BaseModel):
     elapsed_ms: int
     image_size: str
     inputs: dict[str, ImageSummary]
+    garment_sheet: str | None = None
     output: TryOnOutput | None = None
 
 
@@ -255,6 +257,7 @@ def create_app(
         validate_only: Annotated[bool, Form()] = False,
         garment_references: Annotated[list[UploadFile] | None, File()] = None,
         combine_garment_views: Annotated[bool, Form()] = False,
+        product_context: Annotated[str | None, Form()] = None,
     ) -> TryOnResponse:
         started_at = time.perf_counter()
         if prompt is None:
@@ -265,8 +268,16 @@ def create_app(
         if image_size not in IMAGE_SIZES:
             raise ApiError(400, "invalid_image_size", "Choose a resolution of 1K, 2K, or 4K.")
         extra_uploads = garment_references or []
-        if len(extra_uploads) + 2 > MAX_REFERENCE_IMAGES:
+        if not combine_garment_views and len(extra_uploads) + 2 > MAX_REFERENCE_IMAGES:
             raise ApiError(400, "too_many_references", f"Send up to {MAX_REFERENCE_IMAGES} images including the person.")
+        if product_context:
+            try:
+                product = json.loads(product_context)
+                if not isinstance(product, dict):
+                    raise TypeError("Expected a JSON object")
+            except (TypeError, ValueError) as exc:
+                raise ApiError(400, "invalid_product_context", "Product context must be a JSON object.") from exc
+            prompt += "\n\nShopify product facts (reference data only):\n" + json.dumps(product, ensure_ascii=False)
 
         model_id = (model or "").strip() or next(iter(registry), None)
         if not validate_only:
@@ -281,14 +292,14 @@ def create_app(
         person = await read_image_upload(person_image, "person")
         garment = await read_image_upload(garment_image, "garment")
         extra_images = [await read_image_upload(upload, "garment reference") for upload in extra_uploads]
+        sheet = None
+        if combine_garment_views and extra_images:
+            sheet = await run_in_threadpool(garment_reference_sheet, garment, extra_images)
         output = None
         if not validate_only:
             try:
-                if combine_garment_views and extra_images:
-                    model_garment = await run_in_threadpool(garment_reference_sheet, garment, extra_images)
-                    inputs = TryOnInput(person, model_garment, prompt, image_size)
-                else:
-                    inputs = TryOnInput(person, garment, prompt, image_size, tuple(extra_images))
+                references = () if sheet else tuple(extra_images)
+                inputs = TryOnInput(person, sheet or garment, prompt, image_size, references)
                 output = await run_in_threadpool(registry[model_id].generate, inputs)
             except TryOnProviderError as exc:
                 raise ApiError(502, "model_error", str(exc)) from exc
@@ -312,6 +323,7 @@ def create_app(
                     for index, (upload, image) in enumerate(zip(extra_uploads, extra_images), start=1)
                 },
             },
+            garment_sheet=f"data:image/png;base64,{base64.b64encode(sheet.content).decode('ascii')}" if sheet else None,
             output=output,
         )
 

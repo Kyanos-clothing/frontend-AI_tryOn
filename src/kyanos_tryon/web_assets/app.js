@@ -34,6 +34,11 @@ const productReference = document.querySelector("#product-reference");
 const productStatus = document.querySelector("#product-import-status");
 const productResult = document.querySelector("#product-import-result");
 const productJson = document.querySelector("#product-json");
+const productContextPanel = document.querySelector("#product-context");
+const productContextJson = document.querySelector("#product-context-json");
+const runReferenceSheet = document.querySelector("#run-reference-sheet");
+const runReferenceImage = document.querySelector("#run-reference-image");
+const downloadReferenceSheet = document.querySelector("#download-reference-sheet");
 const referenceSettings = document.querySelector("#reference-settings");
 const referenceCount = document.querySelector("#reference-count");
 const referenceOrder = document.querySelector("#reference-order");
@@ -46,6 +51,7 @@ const targetPhoto = "Edit image 0, the uploaded person photo. Keep the exact per
 const referenceRole = "Use image 1 only as the reference for the garment. Any additional images are only detail references for that same garment.";
 const presets = {
   default: "",
+  product: "Edit image 0 in place. Preserve the person’s face, hair, body shape, pose, skin tone, camera framing, lighting, and background. Dress that person in the exact garment shown in image 1. In a collage, the large panel is the primary view. Smaller panels and any separate references show details of the same garment. Use any supplied Shopify JSON to identify the piece, and match the photos for color, silhouette, fabric, print, trim, and construction. Replace only the clothing the garment covers. Keep the original shoes, accessories, and scene. Return a single photograph of the edited image 0.",
   detail: `${targetPhoto} Put the garment from image 1 on that person. Match its color, cut, texture, seams, patterns, and logos. ${referenceRole}`,
   minimal: `${targetPhoto} Dress that person in the garment shown in image 1. Preserve their accessories, shoes, and clothing outside the garment being replaced. ${referenceRole}`,
 };
@@ -74,6 +80,7 @@ const garmentSlot = uploadSlots.find((slot) => slot.field === "garment_image");
 let maxImageMB = 10;
 let maxExtraReferences = 2;
 let garmentReferences = [];
+let productContext = null;
 let modelImageSizes = {};
 let modelLabels = {};
 let remoteModels = [];
@@ -109,6 +116,10 @@ function clearResult() {
   generatedImages.replaceChildren();
   showMessage(modelText);
   runSummary.hidden = true;
+  runReferenceSheet.hidden = true;
+  runReferenceSheet.open = false;
+  runReferenceImage.removeAttribute("src");
+  downloadReferenceSheet.removeAttribute("href");
   viewControls.hidden = true;
   selectView("original");
 }
@@ -123,11 +134,21 @@ function imageError(image) {
   return "";
 }
 
-function setImage(slot, file) {
+function setImage(slot, file, context = null) {
   const error = file && imageError(file);
   if (error) {
     showMessage(slot.error, error);
     return;
+  }
+
+  if (slot === garmentSlot) {
+    if (productContext && !context) {
+      garmentReferences = garmentReferences.filter((entry) => entry.file);
+      renderReferences();
+    }
+    productContext = context;
+    productContextJson.textContent = context ? JSON.stringify(context, null, 2) : "";
+    productContextPanel.hidden = !context;
   }
 
   if (slot.url) URL.revokeObjectURL(slot.url);
@@ -179,19 +200,29 @@ for (const slot of uploadSlots) {
 
 function updateReferenceSelection() {
   const selected = garmentReferences.filter((entry) => entry.selected).length;
-  referenceCount.textContent = `(${selected}/${maxExtraReferences} selected)`;
+  const limit = combineGarmentViews.checked ? garmentReferences.length : maxExtraReferences;
+  referenceCount.textContent = `(${selected}/${limit} selected)`;
   referenceOrder.textContent = combineGarmentViews.checked
     ? "Image 0 is the photo to edit. Image 1 contains the main garment and any selected angles."
     : "Image 0 is the photo to edit. Image 1 is the main garment. Extra photos are images 2 and 3 in the order shown.";
   const label = combineGarmentViews.checked ? "Angle" : "Image";
   let number = 2;
   for (const entry of garmentReferences) {
-    entry.checkbox.disabled = running || (!entry.selected && selected >= maxExtraReferences);
+    entry.checkbox.disabled = running || (!entry.selected && selected >= limit);
     entry.caption.textContent = entry.selected ? `${label} ${number++}` : "Use photo";
   }
 }
 
-combineGarmentViews.addEventListener("change", updateReferenceSelection);
+combineGarmentViews.addEventListener("change", () => {
+  if (!combineGarmentViews.checked) {
+    const selected = garmentReferences.filter((entry) => entry.selected);
+    for (const entry of selected.slice(maxExtraReferences)) {
+      entry.selected = false;
+      entry.checkbox.checked = false;
+    }
+  }
+  updateReferenceSelection();
+});
 
 function renderReferences() {
   referenceGallery.replaceChildren();
@@ -229,7 +260,7 @@ referenceFiles.addEventListener("change", () => {
       message = error;
       continue;
     }
-    const usePhoto = selected < maxExtraReferences;
+    const usePhoto = combineGarmentViews.checked || selected < maxExtraReferences;
     if (usePhoto) selected++;
     garmentReferences.push({ url: URL.createObjectURL(file), label: file.name, file, selected: usePhoto });
   }
@@ -294,6 +325,11 @@ function setRunning(value) {
 }
 
 function renderOutput(data) {
+  if (data.garment_sheet?.startsWith("data:image/png;base64,")) {
+    runReferenceImage.src = data.garment_sheet;
+    downloadReferenceSheet.href = data.garment_sheet;
+    runReferenceSheet.hidden = false;
+  }
   for (const output of data.output?.images ?? []) {
     const extension = imageExtensions.get(output.mime_type);
     if (!extension || !output.data_url.startsWith("data:" + output.mime_type + ";base64,")) continue;
@@ -367,17 +403,21 @@ document.querySelector("#open-product-import").addEventListener("click", () => p
 document.querySelector("#close-product-import").addEventListener("click", () => productDialog.close());
 productDialog.addEventListener("close", () => productImport?.abort());
 
-function selectProductImage(product, reference) {
+function productVariant(product, reference) {
   const variantId = new URL(reference, location.origin).searchParams.get("variant");
+  return product.variants?.nodes?.find((entry) => entry.id === `gid://shopify/ProductVariant/${variantId}`);
+}
+
+function selectProductImage(product, variant) {
   const variants = product.variants?.nodes ?? [];
-  const variant = variants.find((entry) => entry.id === `gid://shopify/ProductVariant/${variantId}`);
   return variant?.image ?? product.featuredImage ?? product.images?.nodes?.[0]
     ?? variants.find((entry) => entry.image)?.image;
 }
 
-async function downloadProductImage(imageUrl, filename, signal) {
+async function downloadProductImage(imageUrl, filename, signal, thumbnail = false) {
   const url = new URL(imageUrl);
   if (url.origin !== "https://cdn.shopify.com") throw new Error("The product image is not hosted on the Shopify CDN.");
+  if (thumbnail) url.searchParams.set("width", "480");
   const response = await fetch(url, { signal, redirect: "error" }).catch((error) => {
     if (signal?.aborted) throw error;
     throw new Error("Could not reach Shopify for the garment photo.");
@@ -409,7 +449,7 @@ function loadProductGallery(product, mainImage) {
     garmentReferences.push({
       url: url.href,
       label: photo.altText || `Garment photo ${garmentReferences.length + 1}`,
-      selected: false,
+      selected: combineGarmentViews.checked || garmentReferences.length < maxExtraReferences,
     });
   }
   showMessage(referenceError);
@@ -441,12 +481,24 @@ productForm.addEventListener("submit", async (event) => {
     productResult.hidden = false;
     showMessage(productStatus, "Downloading the garment photo…");
     try {
-      const image = selectProductImage(data, reference);
+      const variant = productVariant(data, reference);
+      const image = selectProductImage(data, variant);
       if (!image?.url) throw new Error("This product has no garment photo.");
       const file = await downloadProductImage(image.url, data.handle, controller.signal);
       if (controller.signal.aborted || !productDialog.open) return;
-      setImage(garmentSlot, file);
+      const context = {
+        title: data.title,
+        productType: data.productType || undefined,
+        description: data.description || undefined,
+        composition: data.composition?.value || undefined,
+        variant: variant?.selectedOptions,
+      };
+      setImage(garmentSlot, file, context);
       loadProductGallery(data, image);
+      if (!promptInput.value.trim() || Object.values(presets).includes(promptInput.value)) {
+        promptInput.value = presets.product;
+        updatePrompt();
+      }
       showMessage(productStatus, `Garment photo loaded with ${garmentReferences.length} additional photos in the reference gallery.`);
     } catch (error) {
       if (controller.signal.aborted) return;
@@ -524,6 +576,7 @@ form.addEventListener("submit", async (event) => {
   const payload = new FormData(form);
   const selectedReferences = garmentReferences.filter((image) => image.selected);
   payload.set("combine_garment_views", String(combineGarmentViews.checked));
+  if (productContext) payload.set("product_context", JSON.stringify(productContext));
   const validateOnly = !modelSelect.value;
   if (!validateOnly) payload.set("model", modelSelect.value);
   payload.set("validate_only", String(validateOnly));
@@ -546,7 +599,7 @@ form.addEventListener("submit", async (event) => {
   );
   try {
     const files = await Promise.all(selectedReferences.map((image, index) => (
-      image.file ?? downloadProductImage(image.url, `garment-reference-${index + 1}`)
+      image.file ?? downloadProductImage(image.url, `garment-reference-${index + 1}`, undefined, combineGarmentViews.checked)
     )));
     for (const file of files) payload.append("garment_references", file);
     const response = await fetch("/api/v1/try-ons", { method: "POST", body: payload });

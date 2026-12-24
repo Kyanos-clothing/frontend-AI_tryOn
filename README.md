@@ -35,7 +35,9 @@ When neither model is available, **Validate test** checks the inputs and returns
 
 ## Import Shopify product data
 
-Choose **Import product data** and paste a product link, handle, or Shopify product ID. **Import JSON** fetches the catalog record and full photo gallery, and fills the garment slot. A link with a variant ID uses that variant's photo when available. In **Garment references**, select up to two additional photos from the gallery or upload your own. Imported extra photos start unselected. By default, the model receives the person as image 0 and a sheet of the garment views as image 1. Turn off **Combine garment angles into one image** to send the views separately. Use **Copy JSON** to reuse the product data in a prompt experiment.
+Choose **Import product data** and paste a product link, handle, or Shopify product ID. The Studio loads the main garment photo and selects the full gallery for the collage. A link with a variant ID uses that variant's photo when available. The **Product try-on** preset identifies image 0 as the person to edit and image 1 as the garment reference. The Studio appends the product name, type, description, composition, and any selected variant details as JSON. You can inspect that block in **Test settings** and copy the full catalogue record in the import dialog.
+
+After the test, you can preview or download the collage. To send separate images for comparison, turn off **Combine garment angles into one image** and select up to two extra views.
 
 Set `SHOPIFY_STORE_DOMAIN` and `SHOPIFY_STOREFRONT_PRIVATE_TOKEN` in the Studio's `.env`, or point the Studio at the site's existing configuration without copying the token:
 
@@ -120,7 +122,7 @@ The Worker config disables public and preview URLs. The site's server-side Worke
 
 The interactive API reference is available at [`/docs`](http://127.0.0.1:7860/docs), and the OpenAPI schema is at `/openapi.json`. `GET /api/v1/health` returns the available models, their labels and supported output sizes, which models run remotely, and the input limits. It also reports setup instructions for unavailable models when auto-detection is enabled.
 
-`POST /api/v1/try-ons` accepts the multipart fields `person_image`, `garment_image`, `prompt`, `image_size`, `model`, and `validate_only`.
+`POST /api/v1/try-ons` accepts the multipart fields `person_image`, `garment_image`, `prompt`, `image_size`, `model`, and `validate_only`. Send extra photos as repeated `garment_references` fields and set `combine_garment_views=true` to combine them as a sheet. Optionally pass `product_context` as a JSON object encoded in a text field.
 
 ```powershell
 curl.exe http://127.0.0.1:7860/api/v1/try-ons `

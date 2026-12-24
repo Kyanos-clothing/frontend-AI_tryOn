@@ -111,6 +111,11 @@
               <div><dt>Garment</dt><dd id="garment-dimensions"></dd></div>
               <div><dt>Time</dt><dd id="elapsed-time"></dd></div>
             </dl>
+            <details class="test-settings" id="run-reference-sheet" hidden>
+              <summary>Garment collage used for this test</summary>
+              <img id="run-reference-image" class="reference-sheet" alt="Garment collage for image 1" />
+              <a id="download-reference-sheet" class="text-button" download="garment-reference.png">Download collage</a>
+            </details>
           </section>
 
           <p class="form-error" id="form-error" role="alert" hidden></p>
@@ -150,10 +155,15 @@
             </div>
             <textarea id="prompt-input" name="prompt" rows="4" required placeholder="Describe the result you want." aria-describedby="character-count"></textarea>
             <div class="presets" role="group" aria-label="Prompt presets">
+              <button type="button" class="prompt-preset" data-preset="product" aria-pressed="false">Product try-on</button>
               <button type="button" class="prompt-preset" data-preset="default" aria-pressed="false">Default prompt</button>
               <button type="button" class="prompt-preset" data-preset="detail" aria-pressed="false">Garment details</button>
               <button type="button" class="prompt-preset" data-preset="minimal" aria-pressed="false">Change clothing only</button>
             </div>
+            <details class="test-settings" id="product-context" hidden>
+              <summary>Product JSON used in the prompt</summary>
+              <pre id="product-context-json"></pre>
+            </details>
             <div class="settings-grid">
               <label for="model-input" id="model-label-field">
                 <span>Model label</span>

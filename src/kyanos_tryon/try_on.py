@@ -1,6 +1,7 @@
 """Inputs and outputs shared by the Studio and its try-on adapters."""
 
 import io
+import math
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -73,9 +74,14 @@ def garment_reference_sheet(garment: ImageInput, extras: list[ImageInput]) -> Im
 
     place(garment, 0, 0, primary_width, edge)
     side_width = edge - primary_width - gap
-    side_height = (edge - gap * (len(extras) - 1)) // len(extras)
+    columns = math.ceil(math.sqrt(len(extras) * side_width / edge))
+    rows = math.ceil(len(extras) / columns)
+    tile_width = (side_width - gap * (columns - 1)) // columns
+    tile_height = (edge - gap * (rows - 1)) // rows
     for index, image in enumerate(extras):
-        place(image, primary_width + gap, index * (side_height + gap), side_width, side_height)
+        row, column = divmod(index, columns)
+        left = primary_width + gap + column * (tile_width + gap)
+        place(image, left, row * (tile_height + gap), tile_width, tile_height)
 
     output = io.BytesIO()
     sheet.save(output, format="PNG")
